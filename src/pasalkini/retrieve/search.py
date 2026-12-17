@@ -6,7 +6,7 @@ import numpy as np
 
 from pasalkini.corpus import Chunk
 from pasalkini.retrieve.dense import DenseIndex
-from pasalkini.retrieve.hybrid import reciprocal_rank_fusion
+from pasalkini.retrieve.hybrid import hybrid_keywords, reciprocal_rank_fusion
 from pasalkini.retrieve.lexical import BM25Index
 
 Hits = list[tuple[Chunk, float]]
@@ -48,6 +48,7 @@ def make_search(
 
     rerank_pool > 0: take that many hybrid candidates (already date-filtered) and let the
     cross-encoder choose the top k among them."""
+    keywords = hybrid_keywords(query_text) if retriever == "hybrid" else query_text
 
     def search(allowed: Callable[[Chunk], bool] | None) -> Hits:
         return whole_versions(raw_search(allowed, k * PIECES_PER_HIT), k)
@@ -66,13 +67,13 @@ def make_search(
             candidates = reciprocal_rank_fusion(
                 [
                     dense.search(query_vector, pool, allowed),
-                    lexical.search(query_text, pool, allowed),
+                    lexical.search(keywords, pool, allowed),
                 ],
                 max(k, rerank_pool),
             )
             return rerank(query_text, candidates, k)
         return reciprocal_rank_fusion(
-            [dense.search(query_vector, pool, allowed), lexical.search(query_text, pool, allowed)],
+            [dense.search(query_vector, pool, allowed), lexical.search(keywords, pool, allowed)],
             k,
         )
 

@@ -26,8 +26,8 @@ from pasalkini.answer.generate import generate
 from pasalkini.answer.llm import unload
 from pasalkini.answer.pipeline import Pipeline
 from pasalkini.evals.metrics import ItemResult, percent, pipeline_table, score, summary_table
-from pasalkini.evals.schema import EvalItem, load_all, load_items
-from pasalkini.paths import EVALS_DIR, GOLDEN_PATH, ROOT, VARIANTS_PATH
+from pasalkini.evals.schema import DATASET_FILES, EvalItem, load_all, load_items
+from pasalkini.paths import EVALS_DIR, ROOT
 from pasalkini.pipelines import CONFIGS, PipelineConfig, load_chunks
 from pasalkini.retrieve.dense import DenseIndex
 from pasalkini.retrieve.hybrid import expand_query
@@ -47,7 +47,21 @@ def git_state() -> dict:
 
     # Run folders are outputs, not code: without the exclusion every run would look dirty.
     status = git("status", "--porcelain", "--", ".", ":(exclude)evals/runs")
-    return {"commit": git("rev-parse", "HEAD"), "dirty": bool(status)}
+    return {"commit": git("rev-parse", "HEAD"), "dirty": bool(status), "code": code_fingerprint()}
+
+
+def code_fingerprint(
+    root: Path = ROOT, folders: tuple[str, ...] = ("src/pasalkini", "sources")
+) -> str:
+    """A hash of every file the answers depend on, committed or not. "dirty" alone cannot
+    tell two runs on uncommitted code apart; equal fingerprints mean the same code ran."""
+    digest = hashlib.sha256()
+    for folder in folders:
+        for path in sorted((root / folder).rglob("*")):
+            if path.is_file() and "__pycache__" not in path.parts:
+                digest.update(path.relative_to(root).as_posix().encode())
+                digest.update(path.read_bytes().replace(b"\r\n", b"\n"))
+    return digest.hexdigest()[:16]
 
 
 def model_digests(names: list[str]) -> dict[str, str]:
@@ -201,6 +215,8 @@ def write_summary(run_dir: Path, meta: dict, results: list[ItemResult]) -> None:
     commit = f"`{meta['git']['commit'][:10]}`"
     if meta["git"]["dirty"]:
         commit += " (uncommitted changes)"
+    if meta["git"].get("code"):
+        commit += f", code fingerprint `{meta['git']['code']}`"
     corpus, dataset = meta["corpus"], meta["dataset"]
     mode = "retrieval only" if meta["retrieval_only"] else "retrieval and answers"
     lines = [
@@ -322,9 +338,9 @@ def write_grading_sheet(run_dir: Path, results: list[ItemResult]) -> None:
 
 def dataset_sha256(dataset: str) -> str:
     """Of the files the dataset is made of. The variants take their keys from the golden set."""
-    digest = hashlib.sha256(GOLDEN_PATH.read_bytes())
-    if dataset == "variants":
-        digest.update(VARIANTS_PATH.read_bytes())
+    digest = hashlib.sha256()
+    for path in DATASET_FILES[dataset]:
+        digest.update(path.read_bytes())
     return digest.hexdigest()
 
 
@@ -334,7 +350,7 @@ def run(
     split: str | None = None,
     dataset: str = "golden",
 ) -> Path:
-    """`dataset`: 'golden' (the 78 questions) or 'variants' (the same questions reworded)."""
+    """Evaluate the requested dataset and save a run with its provenance."""
     config = CONFIGS[config_name]
     verified = config.answer_mode != "baseline"
     if verified and retrieval_only:
@@ -447,7 +463,8 @@ def rescore(run_dir: Path) -> Path:
     already hold hand grades.
     """
     meta = json.loads((run_dir / "config.json").read_text(encoding="utf-8"))
-    items = load_all()
+    dataset = meta["dataset"].get("name")
+    items = load_all(dataset)
     results = []
     for line in (run_dir / "outputs.jsonl").read_text(encoding="utf-8").splitlines():
         result = ItemResult.model_validate_json(line)
@@ -457,7 +474,7 @@ def rescore(run_dir: Path) -> Path:
             results.append(score(result, items[result.id]))
     meta["rescored"] = {
         "at": datetime.now().isoformat(timespec="seconds"),
-        "dataset_sha256": dataset_sha256(meta["dataset"].get("name", "golden")),
+        "dataset_sha256": dataset_sha256(dataset or "golden"),
         "reviewed": sum(r.reviewed for r in results),
         "items_scored": len(results),
     }

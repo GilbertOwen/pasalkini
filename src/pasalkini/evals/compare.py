@@ -28,7 +28,7 @@ def reciprocal_rank(result: ItemResult, expected: list[str]) -> float | None:
 
 def load_run(run_dir: Path) -> tuple[dict, list[ItemResult]]:
     meta = json.loads((run_dir / "config.json").read_text(encoding="utf-8"))
-    items = load_all()
+    items = load_all(meta.get("dataset", {}).get("name"))
     results = []
     for line in (run_dir / "outputs.jsonl").read_text(encoding="utf-8").splitlines():
         result = ItemResult.model_validate_json(line)
@@ -59,16 +59,19 @@ COLUMNS = [
 
 
 def compare(run_dirs: list[Path], split: str | None = None, category: str | None = None) -> str:
-    items = load_all()
     lines = ["| " + " | ".join(COLUMNS) + " |", "|" + "---|" * len(COLUMNS)]
+    evaluations = []
     for run_dir in run_dirs:
         meta, results = load_run(run_dir)
+        items = load_all(meta.get("dataset", {}).get("name"))
         chosen = [
             r
             for r in results
             if (split is None or r.split == split) and (category is None or r.category == category)
         ]
         answered = [r for r in chosen if r.json_ok is not None]
+        if len(run_dirs) == 2 and chosen:
+            evaluations.append((run_dir, meta, chosen))
         row = [
             meta["config"]["name"],
             str(len(chosen)),
@@ -84,6 +87,10 @@ def compare(run_dirs: list[Path], split: str | None = None, category: str | None
             median([r.generation_s for r in answered]),
         ]
         lines.append("| " + " | ".join(row) + " |")
+    if len(evaluations) == 2:
+        from pasalkini.evals.paired import paired_report
+
+        lines.extend(paired_report(*evaluations))
     return "\n".join(lines)
 
 
@@ -101,8 +108,8 @@ def funnel(run_dir: Path) -> str:
     """Where questions that have an expected source are lost: the source never reached the
     context (retrieval), or it did and the answer did not cite it (the answer step, which
     includes wrong abstentions)."""
-    items = load_all()
-    _, results = load_run(run_dir)
+    meta, results = load_run(run_dir)
+    items = load_all(meta.get("dataset", {}).get("name"))
     rows = []
     for label, group in groups(results):
         answerable = [

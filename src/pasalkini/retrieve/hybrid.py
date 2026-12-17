@@ -3,7 +3,17 @@
 import re
 
 from pasalkini.corpus import Chunk
-from pasalkini.sources import Topics
+from pasalkini.sources import Topics, load_topics
+
+SEVERANCE_QUERY = re.compile(r"\bpesangon\b", re.IGNORECASE)
+TABLE_QUERY = re.compile(
+    r"\b(?:tabel|minimal|minimum|paling sedikit|jumlah tetap|jumlah pasti)\b", re.IGNORECASE
+)
+CONTRACT_COMPENSATION = re.compile(r"\buang kompensasi\b", re.IGNORECASE)
+EVERYDAY_CONTRACT = re.compile(r"\bkontrak\b", re.IGNORECASE)
+LEGAL_CONTRACT = re.compile(r"\b(?:pkwt|perjanjian kerja waktu tertentu)\b", re.IGNORECASE)
+JKP = re.compile(r"\bjkp\b", re.IGNORECASE)
+OUTSOURCING = re.compile(r"\b(?:outsourcing|outsource)\b", re.IGNORECASE)
 
 
 def reciprocal_rank_fusion(
@@ -38,3 +48,25 @@ def expand_query(question: str, topics: Topics) -> str:
         if any(re.search(rf"\b{re.escape(s)}\b", lowered) for s in topic.synonyms):
             extra.append(topic.name)
     return question if not extra else f"{question}\n{'; '.join(extra)}"
+
+
+def hybrid_keywords(question: str) -> str:
+    """Add statutory wording to the lexical leg without changing the dense embedding."""
+    extra = []
+    if SEVERANCE_QUERY.search(question) and TABLE_QUERY.search(question):
+        extra.append(
+            "uang pesangon uang penghargaan masa kerja uang penggantian hak masa kerja bulan upah"
+        )
+    if (
+        CONTRACT_COMPENSATION.search(question)
+        and EVERYDAY_CONTRACT.search(question)
+        and not LEGAL_CONTRACT.search(question)
+    ):
+        extra.append("perjanjian kerja waktu tertentu berakhir jangka waktu")
+    if JKP.search(question):
+        full = load_topics().abbreviations.get("JKP")
+        if full and full.lower() not in question.lower():
+            extra.append(full)
+    if OUTSOURCING.search(question) and "alih daya" not in question.lower():
+        extra.append("alih daya")
+    return " ".join([question, *extra])

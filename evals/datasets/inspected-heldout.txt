@@ -1,0 +1,8 @@
+# Held-out question families whose answers someone has read while changing the code.
+# Their held-out results no longer count as independent: `pasalkini compare` shows the
+# held-out questions outside these families on a row of their own.
+# One family per line (an item id up to its first "-"; it covers the reworded "-v" items too),
+# then the date, who looked, and why.
+sektoral  2026-12-17  Codex  pay rules in answer/pay.py, and the held-out sectoral-wage downgrade traced
+upah      2026-12-17  Codex  pay rules in answer/pay.py
+uph       2026-12-17  Codex  pay rules in answer/pay.py

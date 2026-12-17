@@ -16,6 +16,8 @@ plain agreement, Cohen's kappa and the confusion table.
 """
 
 import csv
+import hashlib
+import json
 import re
 from collections import Counter
 from pathlib import Path
@@ -80,6 +82,25 @@ class Judged(BaseModel):
     grade: Literal["correct", "partly", "wrong"]
     by: Literal["code", "model"]
     reason: str = ""
+    review: str = ""
+    verdict: Verdict | None = None
+
+
+def review_flags(item: EvalItem, answer: str, verdict: Verdict) -> str:
+    """Keep the original grading scale, but surface unreliable model verdicts."""
+    points, bans = split_key(item)
+    flags = []
+    if sorted(p.nomor for p in verdict.poin) != list(range(1, len(points) + 1)):
+        flags.append("incomplete or duplicate points")
+    if sorted(b.nomor for b in verdict.larangan) != list(range(1, len(bans) + 1)):
+        flags.append("incomplete or duplicate prohibitions")
+    if len(answer) > MAX_ANSWER_CHARS:
+        flags.append("truncated judge input")
+    if verdict.keliru and " ".join(verdict.keliru.split()) not in " ".join(
+        answer[:MAX_ANSWER_CHARS].split()
+    ):
+        flags.append("disputed quote not found")
+    return ", ".join(flags)
 
 
 def split_key(item: EvalItem) -> tuple[list[str], list[str]]:
@@ -135,25 +156,63 @@ def judge_item(item: EvalItem, result: ItemResult, chat: Chat, options: ChatOpti
     ]
     reply = chat(options, messages, Verdict)
     if reply.parsed is None:
-        return Judged(id=item.id, grade="wrong", by="model", reason="putusan juri tidak terbaca")
+        return Judged(
+            id=item.id,
+            grade="wrong",
+            by="model",
+            reason="putusan juri tidak terbaca",
+            review="invalid verdict",
+        )
     grade, reason = grade_of(reply.parsed)
-    return Judged(id=item.id, grade=grade, by="model", reason=reason)
+    return Judged(
+        id=item.id,
+        grade=grade,
+        by="model",
+        reason=reason,
+        review=review_flags(item, result.answer or "", reply.parsed),
+        verdict=reply.parsed,
+    )
+
+
+def answer_digest(result: ItemResult) -> str:
+    """Tie a grade to the complete answer and refusal decision, including any truncation."""
+    content = [
+        result.id,
+        result.question,
+        result.as_of.isoformat(),
+        result.answer,
+        result.abstained,
+    ]
+    return hashlib.sha256(json.dumps(content, ensure_ascii=False).encode()).hexdigest()
 
 
 def judge_run(run_dir: Path, split: str | None = None, chat: Chat = chat_json) -> Path:
     """Judge every answer of a saved run (or of one split) and write judge.csv beside it."""
     config = CONFIGS["pasalkini"]
     options = ChatOptions(config.chat_model, 0.0, config.seed, config.num_ctx, 500, False)
-    items = load_all()
-    _, results = load_run(run_dir)
+    meta, results = load_run(run_dir)
+    items = load_all(meta.get("dataset", {}).get("name"))
     chosen = [r for r in results if split is None or r.split == split]
     path = run_dir / ("judge.csv" if split is None else f"judge-{split}.csv")
     with path.open("w", newline="", encoding="utf-8") as f:
         writer = csv.writer(f)
-        writer.writerow(["id", "split", "grade", "by", "reason"])
+        writer.writerow(
+            ["id", "split", "grade", "by", "reason", "review", "answer_sha256", "verdict"]
+        )
         for n, result in enumerate(chosen, start=1):
             judged = judge_item(items[result.id], result, chat, options)
-            writer.writerow([judged.id, result.split, judged.grade, judged.by, judged.reason])
+            writer.writerow(
+                [
+                    judged.id,
+                    result.split,
+                    judged.grade,
+                    judged.by,
+                    judged.reason,
+                    judged.review,
+                    answer_digest(result),
+                    judged.verdict.model_dump_json() if judged.verdict else "",
+                ]
+            )
             f.flush()
             print(f"  [{n:>3}/{len(chosen)}] {judged.id:<18} {judged.grade}", flush=True)
     return path

@@ -83,6 +83,14 @@ RELATIVE = re.compile(
 )
 WORD_NUMBERS = {"satu": 1, "dua": 2, "tiga": 3, "empat": 4, "lima": 5}
 
+# A wage deduction limit cannot answer a tax-rate question. A mere mention of tax
+# (for example, "upah sebelum pajak") does not put a labor question out of scope.
+TAX_RATE = re.compile(
+    r"\b(?:tarif|persentase|persen|berapa)\s+(?:potongan\s+)?(?:pajak|pph)\b"
+    r"|\b(?:pajak|pph(?:\s*21)?)(?:nya)?\s+(?:sebesar\s+)?berapa\b",
+    re.IGNORECASE,
+)
+
 
 @dataclass
 class Understanding:
@@ -189,6 +197,8 @@ def understand(
 ) -> Understanding:
     as_of, source = decide_date(question, date_hint, today)
     provisions = named_provisions(question)
+    if TAX_RATE.search(question):
+        return Understanding("di_luar_cakupan", as_of, source, provisions, "rules")
     reply = chat(options, classify_messages(question), Classification)
     if reply.parsed is None:
         intent = classify_by_rules(question)

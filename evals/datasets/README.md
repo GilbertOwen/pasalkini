@@ -51,6 +51,70 @@ A `must_not_cite` label can mean either of two things:
 - **Not yet in force** on `as_of`: a later instrument, such as `pp-35-2021` for a 2019 question.
 - **No longer in force**: wording that was replaced, such as `uu-13-2003/pasal-59` for a 2022 question (amended by UU 11/2020), or `uu-11-2020` after 30 December 2022.
 
+## UU 27/2026 transition (`uu27-transition.jsonl`)
+
+Five pairs ask the same question on 27 and 28 October 2026. They cover contract duration, bankruptcy severance, overtime, contract probation, and a calculation for permanent closure. Two later cases cover the diploma-retention exception, including the question from Claude's handoff. Pairs stay in the same split. The earlier datasets continue to cover dates before the transition.
+
+The draft keys use the copies of UU 27/2026, PP 35/2021, and Perppu 2/2022 in `data/raw/`. The notes identify the provisions. The post-transition keys flag conflicting or revoked provisions by ID. Older implementing provisions that remain compatible can still be cited.
+
+```console
+uv run pasalkini eval temporal-hybrid --retrieval-only --dataset uu27-transition
+uv run pasalkini eval pasalkini --dataset uu27-transition
+```
+
+## Comparing repeat runs
+
+For a before-and-after check, run `uv run pasalkini judge RUN` on each full answer run
+and then `uv run pasalkini compare BEFORE AFTER`. Use the names of directories under
+`evals/runs/`. To check one split, add `--split dev` or `--split test` to both commands.
+Use a fresh run directory when repeating an experiment. Judging again replaces the
+corresponding CSV. Comparison prefers `judge.csv` if present, otherwise it reads the
+split files.
+
+For two matching runs the comparison counts changes in the top five source IDs.
+With complete grades it shows the raw grades and a second calculation that keeps the
+earlier grade when the question, date, entire displayed answer and refusal decision
+are identical. A difference between these columns measures grading variability.
+A different generated answer can still be due to model variation. Neither column
+measures agreement with a human reviewer.
+
+**Held-out questions someone has read.** `inspected-heldout.txt` lists the held-out families
+whose answers were read while changing the code (one family per line: the item id up to its
+first "-", with date, who and why). Their held-out results are no longer independent, so the
+comparison adds a row `test, not inspected` without them. Add a family as soon as anyone reads
+one of its held-out answers, and report that row as the held-out result.
+
+**Which code ran.** Each run's `config.json` records `git.code`, a hash of every file under
+`src/pasalkini` and `sources` (committed or not, line endings ignored). Two runs with the same
+hash ran the same code; "dirty" alone cannot tell uncommitted versions apart. The hash also
+covers `ui/`, so a screen-only change gives a new hash without changing answers.
+
+**Answer time.** Median seconds per question also moves with the machine: between the phase 4
+runs and the pay-rule runs of 2026-12-17, the 45 golden answers that stayed word for word the
+same went from a median of 2.0 s to 0.7 s. Compare times only between runs made back to back.
+
+New judge CSVs include the model's point-by-point verdict, a hash of the displayed
+answer and its question, and review flags. Check rows flagged for truncation, missing
+or duplicated judgments, unreadable output or an alleged quote absent from the answer.
+Flags do not change the raw grades. Older CSVs cannot verify the link between grade
+and answer. Comparison reports that limitation and rejects mismatched hashes on new
+grades. The keys must match the dataset fingerprint of each run.
+
+With the local corpus built, run `uv run pytest -q tests evals/datasets` to include
+the offline date-boundary and comparison probes. The pay probes use different
+wordings and dates from the main evaluation. The annual formula transcriptions
+were checked against the ministry's digital texts for [PP 36/2021](https://jdih.kemnaker.go.id/peraturan/baca_digital/1724),
+[PP 51/2023](https://jdih.kemnaker.go.id/peraturan/baca_digital/2406),
+[PP 49/2025](https://jdih.kemnaker.go.id/peraturan/baca_digital/2802) and
+[UU 27/2026](https://jdih.kemnaker.go.id/peraturan/baca_digital/3126).
+Some extracted source lines lose fraction bars or misread Greek letters. Check
+the original text for those symbols.
+
+The pay work on 2026-12-17 inspected the test families `upah-001`, `sektoral-001`
+and `uph-001`. Treat their nine cases per dataset as regression checks. Report
+the other 27 test cases separately when measuring generalization. Keep the original
+splits and draft keys intact so historical runs remain comparable.
+
 ## Rules
 
 - Keep the two or three items of a `pair_id` in the same split.

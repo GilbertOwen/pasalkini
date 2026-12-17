@@ -1,0 +1,13 @@
+id,split,grade,by,reason
+uu27-pkwt-pre,dev,correct,model,
+uu27-pkwt-on,dev,correct,model,
+uu27-pailit-pre,dev,correct,model,
+uu27-pailit-on,dev,correct,model,
+uu27-lembur-pre,test,correct,model,
+uu27-lembur-on,test,correct,model,
+uu27-probation-pre,test,correct,model,
+uu27-probation-on,test,correct,model,
+uu27-closure-pre,test,correct,model,
+uu27-closure-on,test,correct,model,
+uu27-diploma-general,dev,correct,model,
+uu27-diploma-no-written-agreement,dev,correct,model,

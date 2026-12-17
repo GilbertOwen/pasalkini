@@ -1,0 +1,13 @@
+id,split,grade,by,reason,review,answer_sha256,verdict
+uu27-pkwt-pre,dev,correct,model,,,f98b1e7e483f1072663bda6ab6c5110e739192e4ae664a5b302c58eab371bfc4,"{""poin"":[{""nomor"":1,""status"":""ada""}],""larangan"":[],""keliru"":null}"
+uu27-pkwt-on,dev,correct,model,,,a7905269c7ea49211d42f32d3a63972ba0b339c27ebb026e260db4095937de48,"{""poin"":[{""nomor"":1,""status"":""ada""},{""nomor"":2,""status"":""ada""}],""larangan"":[],""keliru"":null}"
+uu27-pailit-pre,dev,correct,model,,,97bde52638aac189b5d510085e84af74c4eea300161b24288325812143d55ead,"{""poin"":[{""nomor"":1,""status"":""ada""}],""larangan"":[],""keliru"":null}"
+uu27-pailit-on,dev,correct,model,,,7a04129305700145e9fd94096ce87fdb65df38eabe3b92537e869e34d22e5e39,"{""poin"":[{""nomor"":1,""status"":""ada""}],""larangan"":[],""keliru"":null}"
+uu27-lembur-pre,test,correct,model,,,6e258d82ffd4a9c31bfdb1fc33d4a5ec722cd958df6b9140e5432b1b61381fdb,"{""poin"":[{""nomor"":1,""status"":""ada""}],""larangan"":[],""keliru"":null}"
+uu27-lembur-on,test,correct,model,,,bf948ecae50832c347fa0f6294c70329c0e6c9068c62a06bb3438de466b41c51,"{""poin"":[{""nomor"":1,""status"":""ada""}],""larangan"":[],""keliru"":null}"
+uu27-probation-pre,test,correct,model,,,1369fe2caf2f7de1bd98a48febae1a59efa09a591e44f624eb70447784398edd,"{""poin"":[{""nomor"":1,""status"":""ada""},{""nomor"":2,""status"":""ada""}],""larangan"":[],""keliru"":null}"
+uu27-probation-on,test,correct,model,,,5bd6d202858e405e32d01a7fa78d88dbbc69e5c65dc7b53a54b70bfb99b23074,"{""poin"":[{""nomor"":1,""status"":""ada""},{""nomor"":2,""status"":""ada""}],""larangan"":[],""keliru"":null}"
+uu27-closure-pre,test,correct,model,,,1fd906c30cb73e7dd612d97cc3c16b7eaa5a5768d96ae2a5410d302fc6ad6207,"{""poin"":[{""nomor"":1,""status"":""ada""},{""nomor"":2,""status"":""ada""}],""larangan"":[],""keliru"":null}"
+uu27-closure-on,test,correct,model,,,6ac91328c88a9f4efdf6c934d783a8db811428abf1e6cf496ff31eabcda60df9,"{""poin"":[{""nomor"":1,""status"":""ada""},{""nomor"":2,""status"":""ada""}],""larangan"":[],""keliru"":null}"
+uu27-diploma-general,dev,correct,model,,,731cd01cd0b2624c5f9357c08dc16ff66a8df6b9ac12c7a0c44e728aa1c11917,"{""poin"":[{""nomor"":1,""status"":""ada""},{""nomor"":2,""status"":""ada""}],""larangan"":[],""keliru"":null}"
+uu27-diploma-no-written-agreement,dev,correct,model,,,612d0c3a7ce6d01a9c8eafc5efc68966d195a6553bf53fd6ba0316d98344dbb7,"{""poin"":[{""nomor"":1,""status"":""ada""},{""nomor"":2,""status"":""ada""}],""larangan"":[],""keliru"":null}"

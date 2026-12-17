@@ -1,4 +1,4 @@
-"""Schema for evals/datasets/golden.jsonl.
+"""Schema and loaders for the evaluation datasets.
 
 Expected answers are written as *source IDs*: where a piece of legal text was published.
 
@@ -104,7 +104,12 @@ class Variant(BaseModel):
     question: str = Field(min_length=10)
 
 
-DATASETS = ("golden", "variants")
+DATASET_FILES = {
+    "golden": (GOLDEN_PATH,),
+    "variants": (GOLDEN_PATH, VARIANTS_PATH),
+    "uu27-transition": (GOLDEN_PATH.with_name("uu27-transition.jsonl"),),
+}
+DATASETS = tuple(DATASET_FILES)
 
 
 class GoldenFileError(ValueError):
@@ -155,11 +160,15 @@ def load_variants(
 def load_items(dataset: str = "golden") -> list[EvalItem]:
     if dataset not in DATASETS:
         raise ValueError(f"unknown dataset '{dataset}'; choose from {', '.join(DATASETS)}")
-    return load_golden() if dataset == "golden" else load_variants()
+    if dataset == "variants":
+        return load_variants()
+    return _read(DATASET_FILES[dataset][0], EvalItem)
 
 
-def load_all() -> dict[str, EvalItem]:
-    """Every item of every dataset by ID, for scoring a saved run whatever it was run on."""
+def load_all(dataset: str | None = None) -> dict[str, EvalItem]:
+    """Load answer keys by ID. Older runs without a dataset name use the original two sets."""
+    if dataset is not None:
+        return {item.id: item for item in load_items(dataset)}
     golden = load_golden()
     variants = load_variants(originals=golden) if VARIANTS_PATH.exists() else []
     return {item.id: item for item in [*golden, *variants]}

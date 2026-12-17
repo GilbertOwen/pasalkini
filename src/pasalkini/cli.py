@@ -5,7 +5,7 @@ import sys
 from collections import Counter
 
 from pasalkini import __version__
-from pasalkini.evals.schema import load_golden
+from pasalkini.evals.schema import DATASETS, load_golden
 from pasalkini.sources import load_manifest, load_topics
 
 
@@ -396,8 +396,8 @@ def main() -> None:
     evaluate.add_argument(
         "--dataset",
         default="golden",
-        choices=["golden", "variants"],
-        help="golden: the 78 questions (default); variants: the same questions reworded",
+        choices=DATASETS,
+        help="golden and variants cover earlier dates; uu27-transition covers the 2026 change",
     )
 
     sub.add_parser("build", help="build the temporal model (events and article versions)")

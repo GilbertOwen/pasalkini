@@ -37,6 +37,7 @@ from pasalkini.answer.context import (
     status_sentence,
 )
 from pasalkini.answer.llm import ChatOptions, Reply, chat_json
+from pasalkini.answer.rules import dated_answer
 from pasalkini.answer.understand import Chat, Understanding, understand
 from pasalkini.answer.verify import (
     Answer,
@@ -269,6 +270,34 @@ HISTORY_TASK = (
     "Jelaskan apa yang berubah: isi bunyi lama dan isi bunyi yang berlaku pada TANGGAL, menurut "
     "KUTIPAN. Jangan menulis tanggal: program menampilkannya di bagian riwayat."
 )
+DOCUMENT_RETENTION_SOURCE = "uu-27-2026/pasal-78"
+PERSONAL_DOCUMENT = re.compile(r"\b(?:ijazah|sertifikat|dokumen pribadi)\b", re.IGNORECASE)
+DOCUMENT_RETENTION = re.compile(
+    r"\b(?:tahan\w*|ditahan\w*|menahan\w*|penahanan|mensyaratkan|disyaratkan|meminta|"
+    r"minta|syarat|jaminan)\b",
+    re.IGNORECASE,
+)
+GENERAL_RETENTION_QUESTION = re.compile(
+    r"(?:bolehkah|apakah) (?:perusahaan|pemberi kerja|kantor)(?: boleh| bisa)? "
+    r"(?:menahan|meminta|mensyaratkan) (?:ijazah|sertifikat|dokumen pribadi)(?: asli)?(?: saya)?"
+    r"(?:(?: sebagai| untuk| buat) jaminan(?: kerja)?)?\s*\??",
+    re.IGNORECASE,
+)
+DOCUMENT_RETENTION_RULE = (
+    "Pada umumnya, perusahaan tidak boleh mewajibkan penyerahan atau menahan ijazah atau "
+    "dokumen pribadi sebagai jaminan kerja. Pengecualian hanya berlaku untuk kepentingan yang "
+    "dibenarkan secara hukum, jika dokumen itu diperoleh melalui pendidikan dan pelatihan yang "
+    "dibiayai perusahaan berdasarkan perjanjian kerja tertulis."
+)
+DOCUMENT_RETENTION_TASK = (
+    "KALIMAT PEMBUKA sudah memuat larangan umum dan pengecualiannya. Jika pertanyaan hanya "
+    "menanyakan aturannya secara umum, isi answer dengan string kosong dan abstain dengan false. "
+    "Jika ada kasus konkret, jawab sesuai fakta penanya. Jika pembiayaan hanya disepakati lisan "
+    "atau tidak didasarkan pada perjanjian kerja tertulis, katakan dokumen tidak boleh ditahan "
+    "dalam kasus itu karena syarat pengecualian tidak terpenuhi. Untuk fakta yang belum disebut, "
+    "jangan menganggap syaratnya sudah terpenuhi. Jika ada pertanyaan tambahan, jawab dari "
+    "KUTIPAN. Di kolom dasar, salin kata-kata yang berurutan dari kutipan tanpa label pasal."
+)
 
 
 @dataclass
@@ -458,6 +487,30 @@ def applied_on(passage: Passage, as_of: date) -> bool:
     of the answer; a wording that had ended is shown apart, as what the law used to say."""
     chunk = passage.chunk
     return not isinstance(chunk, DatedChunk) or chunk.valid_on(as_of)
+
+
+def document_retention_task(outcome: Outcome) -> str | None:
+    """State the rule from its verified wording, then leave any application to the model."""
+    if (
+        outcome.understanding.intent != "jelaskan"
+        or outcome.lead is not None
+        or not PERSONAL_DOCUMENT.search(outcome.question)
+        or not DOCUMENT_RETENTION.search(outcome.question)
+    ):
+        return None
+    for passage in outcome.passages:
+        if passage.source_id != DOCUMENT_RETENTION_SOURCE or not applied_on(
+            passage, outcome.understanding.as_of
+        ):
+            continue
+        body = body_of(passage.chunk).rstrip()
+        outcome.passages = [
+            Passage(passage.chunk, body, [(0, len(body))]),
+            *(p for p in outcome.passages if p.chunk is not passage.chunk),
+        ]
+        outcome.lead = DOCUMENT_RETENTION_RULE
+        return DOCUMENT_RETENTION_TASK
+    return None
 
 
 def by_code(chunk: Chunk, spans: list[tuple[int, int]] | None = None) -> Passage:
@@ -719,12 +772,22 @@ class Pipeline:
             # A question about severance gets the articles that hold the severance tables: the
             # search often ranks the articles on dismissal reasons above them.
             tables = table_articles(u.as_of) if about_severance(question) else []
+            direct = (
+                dated_answer(question, u, self.library, self.today)
+                if outcome.calculation is None
+                else None
+            )
+            supporting = [p.chunk.provision_id for p in direct.evidence] if direct else []
+            if direct and u.history:
+                # "Masih ada?" about a benefit can be classified as article history.
+                # A direct entitlement answer only needs the wording in force.
+                outcome.understanding = u = replace(u, intent="jelaskan", method="rules")
             hits = self.search(question, query_vector, u)
             # A regulation's article that a new law set aside points to the law's article
             # (PP 35/2021 Pasal 8 → UU 27/2026 Pasal 82): that article is what applies.
             replaced = replacing_articles(hits[: self.config.top_k])
             superior = superior_articles(hits, self.config.top_k)
-            named = list(dict.fromkeys(u.provisions + tables + replaced + superior))
+            named = list(dict.fromkeys(u.provisions + supporting + tables + replaced + superior))
             if u.intent == "riwayat":
                 # What changed can only be read from an article that changed. Asked in
                 # everyday words, the search fills the context with a regulation's articles
@@ -740,7 +803,11 @@ class Pipeline:
         outcome.seconds["retrieve"] = round(time.perf_counter() - step, 2)
 
         step = time.perf_counter()
-        self.write(outcome)
+        if direct:
+            outcome.lead = direct.text or None
+            outcome.passages, outcome.later = direct.evidence, direct.later
+        else:
+            self.write(outcome)
         self.finish(outcome)
         outcome.seconds["answer"] = round(time.perf_counter() - step, 2)
         outcome.seconds["total"] = round(time.perf_counter() - started, 2)
@@ -1026,9 +1093,14 @@ class Pipeline:
     def compose(self, outcome: Outcome) -> None:
         """The model writes from the passages. An answer that mentions a number, an article or
         (for history) a date it was not given is rewritten once."""
+        retention_task = document_retention_task(outcome)
+        if retention_task and GENERAL_RETENTION_QUESTION.fullmatch(
+            " ".join(outcome.question.split())
+        ):
+            return  # the verified rule is the complete answer
         blocks = shown_passages(self.library, outcome.passages)
         texts = [text for _, _, text in blocks]
-        outcome.material = answer_message(outcome, texts, task_for(outcome))
+        outcome.material = answer_message(outcome, texts, retention_task or task_for(outcome))
         provisions = set().union(*(provisions_of(p.chunk) for p in outcome.passages))
 
         def problems_of(reply: Reply) -> list[str]:
