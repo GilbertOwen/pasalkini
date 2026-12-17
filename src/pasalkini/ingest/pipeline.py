@@ -8,6 +8,7 @@ from pasalkini.ingest.models import ParsedDocument
 from pasalkini.ingest.parse import (
     build_articles,
     cut_scope,
+    fix_ocr_digits,
     join_lines,
     parse_amar,
     parse_penjelasan,
@@ -32,7 +33,8 @@ def parse_instrument(instrument: Instrument) -> ParsedDocument:
     where = instrument.id
 
     files = {"main": lock[instrument.id]["sha256"]}
-    lines = extract_lines(raw_path(instrument.id))
+    ocr = instrument.text_layer == "ocr"
+    lines = extract_lines(raw_path(instrument.id), ocr)
 
     doc = ParsedDocument(
         instrument_id=instrument.id,
@@ -60,7 +62,7 @@ def parse_instrument(instrument: Instrument) -> ParsedDocument:
     if hints.penjelasan:
         if instrument.penjelasan_pdf_url:
             files["penjelasan"] = lock[f"{instrument.id}.penjelasan"]["sha256"]
-            penjelasan = extract_lines(raw_path(instrument.id, "penjelasan"))
+            penjelasan = extract_lines(raw_path(instrument.id, "penjelasan"), ocr)
         if penjelasan:
             umum, per_article = parse_penjelasan(penjelasan, roman, f"{where} penjelasan", warnings)
             doc.penjelasan_umum = umum
@@ -69,6 +71,13 @@ def parse_instrument(instrument: Instrument) -> ParsedDocument:
         else:
             warnings.append(f"{where}: no penjelasan found")
 
+    if hints.ocr_digits:
+        for article in doc.articles:
+            article.intro = fix_ocr_digits(article.intro)
+            for ayat in article.ayat:
+                ayat.text = fix_ocr_digits(ayat.text)
+            if article.penjelasan:
+                article.penjelasan = fix_ocr_digits(article.penjelasan)
     doc.warnings = warnings
     return doc
 
@@ -150,7 +159,7 @@ def run(only: list[str] | None = None) -> list[ParsedDocument]:
     PROCESSED_DIR.mkdir(parents=True, exist_ok=True)
     docs = []
     for instrument in manifest.instruments:
-        if instrument.status != "active" or (only and instrument.id not in only):
+        if instrument.status == "pending" or (only and instrument.id not in only):
             continue
         doc = parse_instrument(instrument)
         processed_path(instrument.id).write_text(doc.model_dump_json(indent=1), encoding="utf-8")

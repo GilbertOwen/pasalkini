@@ -456,10 +456,18 @@ def build(service: Service) -> gr.Blocks:
                 ask_button = gr.Button(
                     "Tanya", variant="primary", scale=1, min_width=120, elem_classes="pk-ask"
                 )
+            gap = service.pipeline.gap
+            limit = (
+                f" PasalKini baru dapat menjawab untuk tanggal sebelum {format_date(gap.starts)}, "
+                f"saat {gap.law} mulai berlaku."
+                if gap
+                else ""
+            )
             gr.HTML(
-                '<p class="pk-hint">Kosongkan tanggal untuk hari ini. Tanggal yang ditulis di '
-                "dalam pertanyaan (misalnya “Maret 2019”) didahulukan. Pertanyaan lanjutan "
-                "dibaca bersama percakapan di atas; percakapan hanya disimpan di tab ini.</p>"
+                f'<p class="pk-hint">Kosongkan tanggal untuk hari ini.{limit} Tanggal yang '
+                "ditulis di dalam pertanyaan (misalnya “Maret 2019”) didahulukan. Pertanyaan "
+                "lanjutan dibaca bersama percakapan di atas; percakapan hanya disimpan di tab "
+                "ini.</p>"
             )
             with gr.Row(elem_classes="pk-actions"):
                 restart = gr.Button("Percakapan baru", size="sm", min_width=140)
@@ -581,11 +589,17 @@ def build(service: Service) -> gr.Blocks:
                 )
 
         documents = sum(i.status == "active" for i in service.manifest.instruments)
+        missing = (
+            f"{gap.law}, yang berlaku sejak {format_date(gap.starts)}, belum termasuk: PasalKini "
+            f"hanya menjawab untuk tanggal sebelum {format_date(gap.starts)}. "
+            if gap
+            else ""
+        )
         gr.Markdown(
             elem_classes="pk-foot",
             value=f"Sumber: {documents} peraturan dan putusan Mahkamah Konstitusi dari situs resmi "
             f"pemerintah; perubahan terakhir yang tercatat berlaku sejak "
-            f"{format_date(service.law_as_of(service.today()) or service.today())}. "
+            f"{format_date(service.law_as_of(service.today()) or service.today())}. {missing}"
             "Teks berasal dari PDF resmi dan dapat memuat salah baca (OCR): untuk keperluan "
             "resmi, pakai naskah resminya. API: [/docs](/docs).",
         )

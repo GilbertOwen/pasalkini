@@ -101,6 +101,49 @@ def test_instrument_wide_condition_applies_only_to_its_own_wording():
     assert on(versions, "uu-1/pasal-2", D2).status == "in_force"
 
 
+D4 = date(2026, 10, 28)
+REPEAL = ev("repeal_law", D4, "uu-1", "uu-27/pasal-311", order=-10, note="dicabut")
+
+
+def test_repealing_a_law_ends_every_wording_of_its_articles():
+    versions, warnings = build_versions(
+        [
+            BASE,
+            ev("enact", D0, "uu-1/pasal-2", "uu-1/pasal-2", "asli dua", label="Pasal 2"),
+            ev("amend", D1, "uu-1/pasal-2", "uu-2/pasal-81/angka-3", "baru", label="Pasal 2"),
+            ev("enact", D0, "uu-5/pasal-1", "uu-5/pasal-1", "undang-undang lain"),
+            REPEAL,
+        ]
+    )
+    for pid in ("uu-1/pasal-1", "uu-1/pasal-2"):  # the original and an amended wording
+        before = on(versions, pid, D4 - timedelta(days=1))
+        after = on(versions, pid, D4)
+        assert before.status == "in_force" and before.valid_to == D4
+        assert after.status == "repealed" and after.source_id == "uu-27/pasal-311"
+        assert after.notes == ["[uu-27/pasal-311] dicabut"]
+    assert on(versions, "uu-1/pasal-2", D4).text == "Pasal 2 dicabut."
+    assert on(versions, "uu-5/pasal-1", D4).status == "in_force"  # another law is untouched
+    assert warnings == []
+
+
+def test_repealing_a_law_leaves_an_article_already_deleted_as_it_was():
+    deleted = ev("delete", D1, "uu-1/pasal-1", "uu-2/pasal-81/angka-9", note="Pasal 1 dihapus.")
+    versions, _ = build_versions([BASE, deleted, REPEAL])
+    gone = on(versions, "uu-1/pasal-1", D4)
+    assert (gone.valid_from, gone.text) == (D1, "Pasal 1 dihapus.")
+
+
+def test_a_second_condition_on_a_conditional_wording_adds_its_note():
+    first = ev("conditional_instrument", D2, "uu-1", "uu-3/pasal-184", note="syarat 1")
+    second = ev("conditional_instrument", D4, "uu-1", "uu-27/pasal-310", note="syarat 2")
+    versions, _ = build_versions([BASE, first, second])
+    before = on(versions, "uu-1/pasal-1", D4 - timedelta(days=1))
+    after = on(versions, "uu-1/pasal-1", D4)
+    assert before.status == after.status == "conditional" and after.text == "asli"
+    assert after.rulings == ["uu-3/pasal-184", "uu-27/pasal-310"]
+    assert after.notes[-1] == "[uu-27/pasal-310] syarat 2"
+
+
 def test_warns_about_changes_to_articles_that_do_not_exist():
     _, warnings = build_versions([ev("delete", D1, "uu-1/pasal-9", "uu-2/pasal-9/angka-3")])
     assert warnings and "does not exist" in warnings[0]
@@ -111,12 +154,23 @@ def test_warns_about_changes_to_articles_that_do_not_exist():
 DAYS = [D0 + timedelta(days=365 * n) for n in range(8)]
 PROVISIONS = ["uu-1/pasal-1", "uu-1/pasal-2", "uu-1/pasal-3"]
 
-change = st.builds(
-    lambda op, day, target, n: ev(op, day, target, f"uu-9/pasal-1/angka-{n}", f"teks {n}"),
-    st.sampled_from(["amend", "insert", "delete", "interpret"]),
-    st.sampled_from(DAYS),
-    st.sampled_from(PROVISIONS),
-    st.integers(min_value=0, max_value=10**6),
+change = st.one_of(
+    st.builds(
+        lambda op, day, target, n: ev(op, day, target, f"uu-9/pasal-1/angka-{n}", f"teks {n}"),
+        st.sampled_from(["amend", "insert", "delete", "interpret"]),
+        st.sampled_from(DAYS),
+        st.sampled_from(PROVISIONS),
+        st.integers(min_value=0, max_value=10**6),
+    ),
+    # Whole-law events: the law revoked, or the amending law's wording made conditional.
+    st.builds(
+        lambda op, day, n: ev(
+            op, day, "uu-1" if op == "repeal_law" else "uu-9", f"uu-8/pasal-{n}", note="x"
+        ),
+        st.sampled_from(["repeal_law", "conditional_instrument"]),
+        st.sampled_from(DAYS),
+        st.integers(min_value=0, max_value=10**6),
+    ),
 )
 
 
@@ -150,3 +204,22 @@ def test_a_new_event_never_changes_the_law_before_its_date(changes, extra):
         for probe in (day - timedelta(days=1), day):
             if probe < extra.effective_on:
                 assert state(before, probe) == state(after, probe)
+
+
+def test_a_superseded_article_ends_and_says_which_law_it_conflicts_with():
+    text = "Pasal 1 tidak berlaku lagi karena bertentangan dengan UU 27/2026 Pasal 82 ayat (2)."
+    supersede = Event(
+        id="uu-27/pasal-82:supersede:uu-1/pasal-1",
+        op="supersede",
+        effective_on=D4,
+        source_id="uu-27/pasal-82",
+        target="uu-1/pasal-1",
+        text=text,
+        note="paling lama 2 tahun",
+        order=20,
+    )
+    versions, warnings = build_versions([BASE, supersede])
+    after = on(versions, "uu-1/pasal-1", D4)
+    assert (after.status, after.text, after.source_id) == ("repealed", text, "uu-27/pasal-82")
+    assert on(versions, "uu-1/pasal-1", D4 - timedelta(days=1)).text == "asli"
+    assert warnings == []

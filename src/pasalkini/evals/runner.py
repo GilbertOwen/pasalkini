@@ -390,6 +390,7 @@ def run(
                     queries[n - 1],
                     lexical,
                     texts[n - 1],
+                    config.rerank_pool,
                 )
                 result = evaluate_item(item, config, search, retrieval_only)
             results.append(result)

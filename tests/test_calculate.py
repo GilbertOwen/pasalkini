@@ -135,3 +135,18 @@ def test_rights_after_a_dismissal_are_asked_about_in_more_than_one_way():
     assert may_calculate("Kalau saya resign atas keinginan sendiri, saya dapat apa saja?")
     assert may_calculate("Karyawan yang di-PHK menerima apa saja dari perusahaan?")
     assert not may_calculate("Kalau saya resign, apakah saya dapat bekerja di perusahaan pesaing?")
+
+
+def test_a_reason_the_law_no_longer_names_is_stated_by_code():
+    from datetime import date
+
+    from pasalkini.answer.calculate import Calculation
+    from pasalkini.tools.pesangon import hitung_pesangon
+
+    result = hitung_pesangon(None, date(2026, 12, 1), 5_000_000, "efisiensi")
+    calculation = Calculation(kind="pesangon", result=result)
+    assert calculation.refused_reason() and calculation.sources == ["uu-27-2026/pasal-231"]
+    assert calculation.summary().startswith("Program tidak menghitung pesangon untuk alasan")
+    # A refusal for lack of a rule set (micro and small business) is not stated this way.
+    micro = hitung_pesangon(None, date(2026, 12, 1), None, "pailit", usaha_mikro_kecil=True)
+    assert Calculation(kind="pesangon", result=micro).summary() is None

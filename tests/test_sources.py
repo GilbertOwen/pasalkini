@@ -34,6 +34,7 @@ def test_active_sources_are_official(manifest):
         "www.peraturan.go.id",
         "www.mkri.id",
         "jdih.kemnaker.go.id",
+        "jdih.setneg.go.id",  # the State Secretariat, which publishes the official copy
     }
     for instrument in manifest.instruments:
         files = [instrument.pdf_url, instrument.penjelasan_pdf_url]

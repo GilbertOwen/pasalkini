@@ -6,6 +6,7 @@ from pasalkini.ingest.extract import Line
 from pasalkini.ingest.models import EmbeddedArticle
 from pasalkini.ingest.parse import (
     build_articles,
+    fix_ocr_digits,
     parse_amar,
     parse_ayat,
     parse_pasal_heading,
@@ -38,6 +39,16 @@ def parse(text: str, roman: bool = False, first_any: bool = False, instrument: s
         ("Pasal 61A", "61A", 61),
         ("Pasa1 167", "167", 167),
         ("Pasal 88E}", "88E", 88),  # junk after the number
+        # 'Pasal' and digits as the UU 27/2026 scan reads them
+        ("Pasd72", "72", 72),
+        ("PasaJ22", "22", 22),
+        ("Pasa7224", "224", 224),
+        ("PaseJ 227", "227", 227),
+        ("PasaT 274", "274", 274),
+        ("Pasal T4", "74", 74),
+        ("Pasal L72", "172", 172),
+        ("PasaJ2TO", "270", 270),
+        ("Pasal 88L", "88L", 88),  # a final letter stays a suffix
     ],
 )
 def test_pasal_heading_arabic(text, label, value):
@@ -88,9 +99,107 @@ def test_embedded_article_may_start_at_a_later_ayat():
     assert [a.number for a in ayat] == ["3", "4"]
 
 
+def test_ayat_markers_whose_brackets_ocr_read_as_letters():
+    body = lines(
+        "(1) Pengusaha wajib menyediakan dana.\n"
+        "l2l Tujuan penyediaan dana.\n"
+        "(3) Dana dikelola pemerintah.\n"
+        "(41 Dikecualikan bagi usaha mikro.\n"
+        "(s) Ketentuan lebih lanjut."
+    )
+    _, ayat = parse_ayat(body, True, "t", [])
+    assert [a.number for a in ayat] == ["1", "2", "3", "4", "5"]
+    assert ayat[1].text == "Tujuan penyediaan dana."
+    assert ayat[4].text == "Ketentuan lebih lanjut."
+
+
+def test_a_lowercase_word_after_a_finished_sentence_is_ocr():
+    body = lines("(1) Lembaga swasta wajib terdaftar.\n(21 lembaga Pelatihan Kerja Perusahaan.")
+    _, ayat = parse_ayat(body, True, "t", [])
+    assert [a.number for a in ayat] == ["1", "2"]
+    assert ayat[1].text == "lembaga Pelatihan Kerja Perusahaan."
+
+
+def test_a_first_ayat_that_lost_its_opening_bracket():
+    body = lines("1) Perjanjian Kerja dibuat secara tertulis.\n2l Perjanjian tertulis dicatat.")
+    _, ayat = parse_ayat(body, True, "t", [])
+    assert [(a.number, a.text) for a in ayat] == [
+        ("1", "Perjanjian Kerja dibuat secara tertulis."),
+        ("2", "Perjanjian tertulis dicatat."),
+    ]
+
+
+def test_ayat_numbers_read_as_a_column_after_the_text():
+    body = lines(
+        "Pemagangan diperuntukkan bagi pencari kerja.\n"
+        "Pencari kerja sebagaimana dimaksud pada ayat (1) bukan\n"
+        "Pekerja/Buruh.\n"
+        "Pemagangan dilaksanakan melalui:\n"
+        "a. lembaga Pelatihan Kerja; atau\n"
+        "b. pemerintah.\n"
+        "(1)\n(21\n(3)"
+    )
+    intro, ayat = parse_ayat(body, True, "t", [])
+    assert intro == ""
+    assert [a.number for a in ayat] == ["1", "2", "3"]
+    assert ayat[0].text == "Pemagangan diperuntukkan bagi pencari kerja."
+    assert ayat[1].text.endswith("bukan Pekerja/Buruh.")
+    assert ayat[2].text.startswith("Pemagangan dilaksanakan melalui:\na. lembaga")
+
+
+def test_a_column_of_markers_out_of_order():
+    body = lines("Anak dapat bekerja.\nAnak paling sedikit berusia 14 tahun.\nt2l\n(3)\n(1)")
+    _, ayat = parse_ayat(lines("Syarat berlaku.") + body, True, "t", [])
+    assert [a.number for a in ayat] == ["1", "2", "3"]
+    assert ayat[0].text == "Syarat berlaku."
+
+
+def test_column_repair_needs_the_counts_to_match():
+    body = lines("Satu kalimat.\nDua kalimat.\nTiga kalimat.\n(1)\n(2)")
+    intro, ayat = parse_ayat(body, True, "t", [])
+    assert ayat[0].number == "1" and ayat[0].text == ""  # left as it was: 3 sentences, 2 markers
+    assert intro.startswith("Satu kalimat.")
+
+
+@pytest.mark.parametrize(
+    ("text", "fixed"),
+    [
+        ("Nomor 13 Tahun 2OO3 tentang", "Nomor 13 Tahun 2003 tentang"),
+        ("dalam Pasal lO2 ayat (2)", "dalam Pasal 102 ayat (2)"),
+        ("pada ayat l2l dilaksanakan", "pada ayat (2) dilaksanakan"),
+        ("Ayat l4l Cukup jelas.", "Ayat (4) Cukup jelas."),
+        ("pada ayat (21 diatur", "pada ayat (2) diatur"),
+        ("dalam Pasal l7l diatur", "dalam Pasal 171 diatur"),  # after 'Pasal' it is a number
+        ("dimaksud dalam Pa l22, dikenai", "dimaksud dalam Pasal 22, dikenai"),
+        ("dalam Pasc.l232 ayat (3)", "dalam Pasal 232 ayat (3)"),
+        ("4O (empat puluh) jam", "40 (empat puluh) jam"),
+        ("5oo/o (lima puluh persen)", "5oo/o (lima puluh persen)"),  # lowercase o: left alone
+        ("Pasal 1 ayat (1) huruf I", "Pasal 1 ayat (1) huruf I"),
+        ("paling lama2 (dua) tahun", "paling lama 2 (dua) tahun"),
+        ("UU 27/2026 dan K3 (keselamatan)", "UU 27/2026 dan K3 (keselamatan)"),
+    ],
+)
+def test_fix_ocr_digits(text, fixed):
+    assert fix_ocr_digits(text) == fixed
+
+
 def test_article_without_ayat_keeps_intro():
     intro, ayat = parse_ayat(lines("Segala biaya ditanggung\npengusaha."), True, "t", [])
     assert ayat == [] and intro == "Segala biaya ditanggung pengusaha."
+
+
+def test_two_headings_ocr_could_not_read_do_not_lose_the_rest_of_the_law():
+    articles, warnings = parse(
+        "Pasal 1\nSatu.\nPasal 2\nDua.\nPasd 3\nTiga.\nP4sal 4\nEmpat.\nPasal 5\nLima.\n"
+        "Pasal 6\nEnam."
+    )
+    assert [a.number for a in articles] == ["1", "2", "3", "5", "6"]
+    assert "Pasal 4 heading not found (OCR?)" in " ".join(warnings)
+
+
+def test_a_far_jump_needs_a_heading_where_a_heading_stands():
+    articles, _ = parse("Pasal 1\nSatu sesuai\nPasal 4\nayat (1) dan seterusnya.\nPasal 2\nDua.")
+    assert [a.number for a in articles] == ["1", "2"]
 
 
 # ---------------------------------------------------------------- articles

@@ -100,8 +100,16 @@ class Calculation:
         """Source IDs of the articles each amount rests on."""
         if self.result is None:
             return []
+        if self.refused_reason():
+            return [self.result.reason_basis]  # the article that no longer names the reason
         bases = [b.strip() for line in self.result.lines for b in line.basis.split(";")]
         return list(dict.fromkeys(b for b in bases if b))
+
+    def refused_reason(self) -> bool:
+        """The calculator refused because the law no longer names the dismissal reason
+        (efisiensi under UU 27/2026), rather than for lack of facts."""
+        result = self.result
+        return bool(result and result.unsupported and result.reason_basis and not result.lines)
 
     def text(self) -> str:
         if self.error:
@@ -135,6 +143,12 @@ class Calculation:
         """The result in one or two sentences, to open the answer with. None when there is
         nothing to state."""
         result = self.result
+        if not self.error and self.refused_reason():
+            # Stated by code, so the model does not fill the gap with an amount of its own.
+            return (
+                f"Program tidak menghitung pesangon untuk alasan “{result.reason_label}”. "
+                f"{result.unsupported}"
+            )
         if self.error or result is None or result.unsupported or not result.lines:
             return None
         least = "paling sedikit " if result.minimum else ""

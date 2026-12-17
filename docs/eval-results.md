@@ -353,3 +353,22 @@ Two answers flip between correct and wrong from run to run with the same code: J
 - Older MK rulings on UU 13/2003 are not in the model, so some articles show as in force until 2020.
 - The new labor law (DPR plenary planned for 6 October 2026) is not in the corpus.
 - The evaluation set is 78 questions, not the 150 planned, and has no questions about the new law.
+
+## 12. Search ideas that did not help (2026-11-05)
+
+Retrieval only, hybrid search with the date filter as the baseline. Recall@5 on the 78 questions and on their rewordings. No run cited a source that did not apply on the date.
+
+| Change | 78 questions | Rewordings | Note |
+|---|---|---|---|
+| Baseline (`qwen3-embedding:0.6b`, whole articles) | 0.74 | 0.69 | |
+| Reranker `bge-reranker-v2-m3` over the top 50 (CPU) | 0.73 | not run | 7 questions better, 7 worse; "what changed" 0.78 to 0.48; about 39 s per question |
+| `qwen3-embedding:4b` | 0.73 | 0.68 | |
+| Articles over 1,500 characters cut into pieces at the ayat | 0.74 | 0.68 | Hit@5 on rewordings 91% to 88% |
+| BM25 length settings (BM25 alone) | no gain | no gain | the default (b 0.75) was best |
+| Weights of the dense and BM25 rankings in the fusion (1:0 up to 3:1, constant 10 or 60) | within 0.02 | within 0.02 | |
+
+Five severance questions score 0 in the baseline and with ayat pieces (one of them is better with the reranker). Their keys match the parsed law text (not the official PDFs), so these are misses; the cause is not known.
+
+The 36 held-out answers, read one by one against the draft keys by an AI (`grades-claude-test.csv` in run `20261002-230554-pasalkini`): 26 correct, 5 partly right, 5 wrong. The automatic judge gave 26, 3 and 7, with the same number correct on different questions. Seven of the ten imperfect answers are the model reading a passage wrongly with the right text in front of it; three are a decline or a wrong article.
+
+A run of the Gemini pipeline on the held-out questions failed on the API quota (30 of 36 calls) and is not a result.

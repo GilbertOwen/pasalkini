@@ -18,6 +18,8 @@ class PipelineConfig(BaseModel):
     date_filter: bool = False  # keep only chunks that applied on the question's date
     history_cues: bool = False  # 'apa yang berubah', 'masih berlaku': search all versions to date
     retriever: Literal["dense", "bm25", "hybrid"] = "dense"  # hybrid: RRF of dense and BM25
+    ayat_chunks: bool = False  # search ayat-level pieces of long versions; return the whole version
+    rerank_pool: int = 0  # >0: a cross-encoder reorders this many hybrid candidates (Phase 4b)
     rewrite_query: bool = False  # add legal terms for everyday words (sources/topics.yaml)
     chunk_headers: bool = False  # embed 'title + text' instead of the text alone
     embed_model: str = "qwen3-embedding:0.6b"
@@ -91,6 +93,21 @@ CONFIGS: dict[str, PipelineConfig] = {
                 ("rewrite", "query rewriting", {"rewrite_query": True}),
                 ("headers", "titles embedded with the text", {"chunk_headers": True}),
                 (
+                    "hybrid-rerank",
+                    "hybrid search, then bge-reranker-v2-m3 over the top 50",
+                    {"retriever": "hybrid", "rerank_pool": 50},
+                ),
+                (
+                    "hybrid-embed4b",
+                    "hybrid search with qwen3-embedding:4b instead of 0.6b",
+                    {"retriever": "hybrid", "embed_model": "qwen3-embedding:4b"},
+                ),
+                (
+                    "hybrid-ayat",
+                    "hybrid search over ayat-level pieces of long article versions",
+                    {"retriever": "hybrid", "ayat_chunks": True},
+                ),
+                (
                     "hybrid-rewrite",
                     "hybrid search and query rewriting",
                     {"retriever": "hybrid", "rewrite_query": True},
@@ -153,7 +170,7 @@ def load_chunks(config: PipelineConfig) -> list[Chunk]:
     if config.corpus == "versions":
         from pasalkini.temporal.corpus import load_dated_corpus
 
-        return load_dated_corpus()
+        return load_dated_corpus(ayat_level=config.ayat_chunks)
     from pasalkini.corpus import load_corpus
 
     return load_corpus()

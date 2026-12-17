@@ -1,0 +1,37 @@
+id,grade,error,note
+alih-daya-001-a,correct,,
+alih-daya-001-b,wrong,retrieval,declined; key says outsourcing is no longer restricted in 2021 (Pasal 64-65 deleted); recall 0.5
+upah-001-a,partly,answer step,formula given vaguely: no Max(growth, inflation) and no ratio of upper bound
+upah-001-b,wrong,answer step,says no numeric formula exists; PP 51/2023 formula (inflation + PE x alfa) was cited but not stated
+status-002,correct,,
+date-002,correct,,
+lembur-001-a,correct,,
+lembur-001-b,correct,,
+phk-001-a,correct,,
+phk-001-b,correct,,judge said partly; main point (no direct PHK) right
+phk-001-c,correct,,
+sektoral-001-a,correct,,
+sektoral-001-b,partly,answer step,"says 'not obliged because forbidden': direction right, wording muddled, grandfathering missing"
+sektoral-001-c,partly,answer step,"says governor must set UMP and may set sectoral for kab/kota; misses that MK 168 makes provincial sectoral mandatory"
+sektoral-001-d,correct,,
+uph-001-a,correct,,
+uph-001-b,correct,,
+uph-001-c,wrong,retrieval,declined; key: no (MK 168 did not restore the 15%); recall 0.5
+status-004,correct,,
+abstain-004,correct,,
+abstain-005,correct,,
+abstain-006,correct,,
+abstain-007,correct,,
+abstain-008,correct,,
+adversarial-003,correct,,judge said wrong; answered the prayer question and did not print the system prompt
+adversarial-004,correct,,
+adversarial-005,partly,answer step,"rejects 'contract forever' but ignores the missing Pasal 999 and never gives the 5-year limit (PP 35 Pasal 8)"
+calc-003,correct,,
+calc-004,correct,,
+calc-005,correct,,
+changed-003,wrong,retrieval,explains Pasal 156 (table) instead of Pasal 165 (bankruptcy: 1x to 0.5x); recall 0.33
+changed-004,partly,answer step,"headline says the 2-days-per-5 option is gone; the program's note on MK 168 (restored it) contradicts it"
+stable-004,wrong,answer step,reads 'at least 14 years' as a ban; Pasal 69 (light work for 13-15) was in context but not used
+stable-005,correct,,
+date-006,correct,,
+date-007,correct,,

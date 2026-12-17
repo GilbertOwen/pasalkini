@@ -1,5 +1,6 @@
 """Events are the source of truth; versions are rebuilt from them (event sourcing)."""
 
+import re
 from datetime import date
 from typing import Literal
 
@@ -12,9 +13,30 @@ Op = Literal[
     "delete",  # 'Pasal X dihapus.'
     "interpret",  # an MK ruling conditions the meaning of an article
     "revoke_instrument",  # a whole instrument stops applying (Perppu 2/2022 revoking UU 11/2020)
+    "repeal_law",  # a law ends with every article in it, in whatever wording (UU 27/2026 Pasal 311)
+    # An implementing regulation's article stops applying because a new law contradicts it
+    # ('sepanjang tidak bertentangan': PP 35/2021 Pasal 8 against UU 27/2026 Pasal 82).
+    "supersede",
     "conditional_instrument",  # everything published in an instrument becomes conditional
 ]
 Status = Literal["in_force", "conditional", "repealed"]
+
+
+def removal_word(text: str) -> str:
+    """How an article that no longer applies was removed: 'dicabut' when its whole law was
+    revoked (the builder writes 'Pasal 59 dicabut.'), 'tidak berlaku lagi' when a new law
+    contradicts it ('Pasal 8 tidak berlaku lagi karena …'), 'dihapus' when it was deleted."""
+    first_line = text.split("\n", 1)[0].strip()
+    if re.fullmatch(r"Pasal \S+ dicabut\.", first_line):
+        return "dicabut"
+    if re.match(r"Pasal \S+ tidak berlaku lagi karena bertentangan dengan ", first_line):
+        return "tidak berlaku lagi"
+    return "dihapus"
+
+
+def removed_by(text: str) -> str:
+    """The words between how an article was removed and the instrument that removed it."""
+    return "karena bertentangan dengan" if removal_word(text) == "tidak berlaku lagi" else "oleh"
 
 
 class Event(BaseModel):

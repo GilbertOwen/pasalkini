@@ -64,6 +64,7 @@ from pasalkini.temporal.query import (
 from pasalkini.temporal.rulings import abbreviate
 from pasalkini.temporal.store import load_versions
 from pasalkini.tools.pesangon import (
+    CalculatorError,
     Result,
     hitung_kompensasi_pkwt,
     hitung_pesangon,
@@ -497,6 +498,7 @@ class Service:
             "provision_id": provision_id,
             "label": label(every[0]),
             "as_of": as_of.isoformat(),
+            "warning": self.gap_note(as_of),
         }
         current = self.library.versions(provision_id, as_of, history=False)
         if not current:
@@ -537,6 +539,7 @@ class Service:
             "provision_id": provision_id,
             "label": f"{self.name(versions[0].instrument_id)} {versions[0].label}",
             "timeline": history_of(self.library, provision_id, self.today()),
+            "warning": self.gap_note(self.today()),
             "versions": [
                 version_dict(v, before) for v, before in zip(versions, previous, strict=True)
             ],
@@ -554,6 +557,7 @@ class Service:
             "instrument_id": instrument_id,
             "name": self.name(instrument_id),
             "as_of": as_of.isoformat(),
+            "warning": self.gap_note(as_of),
             "articles": [
                 {
                     "provision_id": v.provision_id,
@@ -570,6 +574,17 @@ class Service:
         }
 
     # --- Kalkulator ---
+
+    def beyond_corpus(self, day: date) -> bool:
+        return self.pipeline.gap is not None and self.pipeline.gap.covers(day)
+
+    def gap_note(self, day: date) -> str | None:
+        """A warning for screens that show the old text on a date after a law not in the corpus."""
+        return self.pipeline.gap.note() if self.beyond_corpus(day) else None
+
+    def check_covered(self, day: date) -> None:
+        if self.beyond_corpus(day):
+            raise CalculatorError(self.pipeline.gap.reason())
 
     def reasons(self, day: date) -> dict[str, str]:
         """Dismissal reasons under the rules in force on the day: code → description."""
@@ -597,6 +612,7 @@ class Service:
         days_per_week: int = 5,
         micro_or_small: bool = False,
     ) -> dict:
+        self.check_covered(end)
         result = hitung_pesangon(
             start,
             end,
@@ -611,6 +627,7 @@ class Service:
     def pkwt_compensation(
         self, start: date, end: date, wage: int | None, *, micro_or_small: bool = False
     ) -> dict:
+        self.check_covered(end)
         result = hitung_kompensasi_pkwt(start, end, wage, usaha_mikro_kecil=micro_or_small)
         return self.cited(result_dict(result), end)
 
@@ -667,6 +684,10 @@ class Service:
                 "article_versions": len(self.versions),
                 "fingerprint": self.pipeline.index.fingerprint,
                 "law_as_of": law_as_of.isoformat() if law_as_of else None,
+                # The first day a law that is not in the corpus applies; no answers from then.
+                "answers_until": (
+                    self.pipeline.gap.starts.isoformat() if self.pipeline.gap else None
+                ),
             },
             "model": model,
             "cache_entries": len(self.cache) if self.cache is not None else None,

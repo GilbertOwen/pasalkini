@@ -169,12 +169,22 @@ def manual_events() -> list[Event]:
     return [Event.model_validate(e) for e in data["events"]]
 
 
-def extract_events(manifest: Manifest) -> tuple[list[Event], list[str]]:
+def extract_events(
+    manifest: Manifest, include_staged: bool = False
+) -> tuple[list[Event], list[str]]:
+    """`include_staged`: also a law that is parsed but not yet active, to check its timeline
+    before it reaches the app. A manual event counts only when the instrument it comes from does,
+    so UU 13/2003 is not revoked in the app before the law that revokes it is there."""
     events: list[Event] = []
     warnings: list[str] = []
+    included = {
+        i.id
+        for i in manifest.instruments
+        if i.status == "active" or (include_staged and i.status == "staged")
+    }
     for instrument in manifest.instruments:
         path = PROCESSED_DIR / f"{instrument.id}.json"
-        if instrument.status != "active" or not path.exists():
+        if instrument.id not in included or not path.exists():
             continue
         doc = ParsedDocument.model_validate(json.loads(path.read_text(encoding="utf-8")))
         if instrument.kind is Kind.PUTUSAN_MK:
@@ -183,5 +193,5 @@ def extract_events(manifest: Manifest) -> tuple[list[Event], list[str]]:
             found, notes = events_from_regulation(doc, instrument, manifest.ids())
         events += found
         warnings += notes
-    events += manual_events()
+    events += [e for e in manual_events() if e.source_id.split("/")[0] in included]
     return events, warnings

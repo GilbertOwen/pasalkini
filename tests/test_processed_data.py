@@ -44,6 +44,20 @@ def test_uu_13_2003_has_all_193_articles_with_penjelasan():
     assert "25 Maret 2003" in doc.closing
 
 
+def test_uu_27_2026_has_all_313_articles_with_whole_ayat():
+    doc = load("uu-27-2026")
+    assert [a.number for a in doc.articles] == [str(n) for n in range(1, 314)]
+    assert doc.warnings == []
+    for article in doc.articles:
+        assert ayat_order_ok([y.number for y in article.ayat]), article.number
+        assert all(y.text for y in article.ayat), article.number  # no marker left without text
+    by = {a.number: a for a in doc.articles}
+    assert by["313"].intro == "Undang-Undang ini mulai berlaku pada tanggal diundangkan."
+    # Pasal 311 revokes UU 13/2003 (the scan reads 'Tahun 2OO3').
+    assert re.search(r"Nomor 13 Tahun 2[0O]{2}3 tentang Ketenagakerjaan", by["311"].intro)
+    assert by["311"].intro.endswith("dicabut dan dinyatakan tidak berlaku.")
+
+
 def test_uu_13_2003_pasal_59_has_eight_ayat():
     pasal_59 = next(a for a in load("uu-13-2003").articles if a.number == "59")
     assert [a.number for a in pasal_59.ayat] == [str(n) for n in range(1, 9)]

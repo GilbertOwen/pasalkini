@@ -6,7 +6,13 @@ Rules:
 - interpret (MK ruling): same wording, status 'conditional', ruling attached.
 - revoke_instrument: every version published in that instrument ends; the wording it had
   replaced applies again (unless another change the same day replaces it too).
-- conditional_instrument: every version published in that instrument becomes 'conditional'.
+- repeal_law: every article of that law ends, in whatever wording applied (the original or one
+  an amending law gave it), and is followed by a 'repealed' version 'Pasal X dicabut.'.
+  Articles already deleted stay as they are.
+- supersede: one article of an implementing regulation ends because a new law contradicts it;
+  a 'repealed' version follows, saying which article of the law it conflicts with.
+- conditional_instrument: every version published in that instrument becomes 'conditional'; a
+  version that already was gets a new version with the new condition added to its notes.
 - A version that would last zero days (replaced the day it started) is dropped.
 """
 
@@ -128,10 +134,40 @@ class VersionBuilder:
                     notes=[*previous.notes, f"[{e.source_id}] {e.note}"],
                 )
 
+    def _on_repeal_law(self, e: Event) -> None:
+        laws = e.target.split(",")
+        for pid, current in list(self.open.items()):
+            if current.instrument_id not in laws or current.status == "repealed":
+                continue
+            self._replace(
+                pid,
+                e.effective_on,
+                status="repealed",
+                label=current.label,
+                source_id=e.source_id,
+                text=f"{current.label} dicabut.",
+                notes=[f"[{e.source_id}] {e.note}"],
+            )
+
+    def _on_supersede(self, e: Event) -> None:
+        current = self.open.get(e.target)
+        if current is None or current.status == "repealed":
+            self.warnings.append(f"{e.id}: supersedes an article that is not in force")
+            return
+        self._replace(
+            e.target,
+            e.effective_on,
+            status="repealed",
+            label=current.label,
+            source_id=e.source_id,
+            text=e.text or f"{current.label} tidak berlaku lagi.",
+            notes=[f"[{e.source_id}] {e.note}"],
+        )
+
     def _on_conditional_instrument(self, e: Event) -> None:
         targets = e.target.split(",")
         for pid, current in list(self.open.items()):
-            if current.status != "in_force" or not any(_published_in(current, t) for t in targets):
+            if current.status == "repealed" or not any(_published_in(current, t) for t in targets):
                 continue
             self._replace(
                 pid,

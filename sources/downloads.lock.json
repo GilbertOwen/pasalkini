@@ -83,6 +83,12 @@
     "bytes": 297503,
     "retrieved_at": "2026-09-30T16:05:42+00:00"
   },
+  "uu-27-2026": {
+    "url": "https://peraturan.bpk.go.id/Download/425330/UU%20Nomor%2027%20Tahun%202026.pdf",
+    "sha256": "d8ff6e4dac0e9c2dd55f537b855fa902a917d515e968773057057eee62476d54",
+    "bytes": 12849456,
+    "retrieved_at": "2026-12-17T04:46:33+00:00"
+  },
   "uu-6-2023": {
     "url": "https://peraturan.bpk.go.id/Download/302681/UU%20Nomor%206%20Tahun%202023.pdf",
     "sha256": "de73c84f11d4e721a4c0e66cadadac7f698941ec8adff5934e70f32dc885fdae",

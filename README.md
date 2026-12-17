@@ -8,7 +8,7 @@ Ask "Berapa jam maksimal lembur dalam sehari?" for June 2019 and the answer is 3
 
 ## Why it exists
 
-Indonesian labor law has changed several times since 2020: UU 13/2003, then the Cipta Kerja law (UU 11/2020, Perppu 2/2022, UU 6/2023), then Constitutional Court ruling 168/PUU-XXI/2023, with a new labor law in parliament in 2026. A normal chatbot that searches documents finds the text that is most *similar* to the question, not the text that was *in force*, so it can quote outdated law with confidence. PasalKini stores every version of every article with the dates it applied, and searches only the versions that applied on the date asked.
+Indonesian labor law has changed several times since 2020: UU 13/2003, then the Cipta Kerja law (UU 11/2020, Perppu 2/2022, UU 6/2023), then Constitutional Court ruling 168/PUU-XXI/2023, and on 28 October 2026 a new labor law, UU 27/2026, which revoked UU 13/2003. A normal chatbot that searches documents finds the text that is most *similar* to the question, not the text that was *in force*, so it can quote outdated law with confidence. PasalKini stores every version of every article with the dates it applied, and searches only the versions that applied on the date asked.
 
 ## What it can do
 
@@ -29,7 +29,7 @@ Indonesian labor law has changed several times since 2020: UU 13/2003, then the 
 | Choice | Setting |
 |---|---|
 | Use case | Legal information assistant for workers and employers, Indonesian labor law |
-| Knowledge domain | 12 official instruments: UU 13/2003, UU 11/2020, Perppu 2/2022, UU 6/2023, PP 35/2021, PP 36/2021, PP 51/2023, PP 49/2025, Permenaker 7/2026, and MK rulings 19/PUU-IX/2011, 91/PUU-XVIII/2020, 168/PUU-XXI/2023 |
+| Knowledge domain | 13 official instruments: UU 13/2003, UU 11/2020, Perppu 2/2022, UU 6/2023, UU 27/2026, PP 35/2021, PP 36/2021, PP 51/2023, PP 49/2025, Permenaker 7/2026, and MK rulings 19/PUU-IX/2011, 91/PUU-XVIII/2020, 168/PUU-XXI/2023 |
 | Language style | Formal, plain Bahasa Indonesia; short answers (one to three sentences) that start with the conclusion |
 | Model | Qwen 3.5 4B local by default; Gemini as an option (`--model gemini`) |
 | Temperature | 0, so the same question gets the same answer as far as the model allows |
@@ -134,15 +134,20 @@ Measured on 78 dated questions. The answer keys are drafts that a person still h
 | Development questions answered fully right (read one by one) | 17 of 42 | 37 of 42 |
 | Held-out questions answered right (automatic judge) | 11 of 36 | 26 of 36 |
 
-Asked in other words, the questions do somewhat worse (34 of 42 and 25 of 36). Details, including what is still wrong, are in [docs/eval-results.md](docs/eval-results.md). These numbers are for the local Qwen model; Gemini has not been measured.
+Asked in other words, the questions do somewhat worse (34 of 42 and 25 of 36). The development questions were tuned on, so the held-out figure is the one to trust. Reading the 36 held-out answers one by one gave 26 correct, 5 partly right and 5 wrong; in 7 of the 10 imperfect answers the small model misread a passage it had in front of it.
+
+Search finds an expected source in the top 5 for 93% of the questions that name one (Recall@5 0.74). A reranker (bge-reranker-v2-m3), a larger embedding model, tuned BM25 settings and article pieces cut at the ayat did not improve it, so none of them is in the app. Details, including what is still wrong, are in [docs/eval-results.md](docs/eval-results.md). These numbers are for the local Qwen model; Gemini has not been measured.
 
 ## Limits
 
 - Not legal advice, and not checked by a lawyer yet.
-- 12 instruments only; the new 2026 labor law is not in it yet.
+- 13 instruments only. The implementing regulations of the new labor law (UU 27/2026, in force since 28 October 2026) do not exist yet; until they do, PP 35/2021 and the others apply only "sepanjang tidak bertentangan" (Pasal 310). Which of their articles conflict with the new law is PasalKini's own reading (14 articles of PP 35/2021 so far), not checked by a lawyer.
+- The 78 test questions are all dated before 28 October 2026. Answers under UU 27/2026 were checked on eight questions only, by hand.
+- If a law takes effect that is not in the corpus, add it to `sources/manifest.yaml` with its date: PasalKini then declines questions from that date on instead of answering from the old text.
 - The text comes from scanned PDFs and can contain reading errors.
 - A rule that was deleted is not always found unless the question names the article.
-- The local model is small (4B) and sometimes misreads a passage it has in front of it.
+- The local model is small (4B) and sometimes misreads a passage it has in front of it. A larger local model for the answer step has not been tried.
+- No person has graded the answers or reviewed the answer keys.
 
 ## Data and privacy
 

@@ -27,13 +27,24 @@ from pasalkini.ingest.models import (
 
 # OCR puts letters in numbers ('Pasal 8O') and junk after them ('Pasal 88E}'); both are tolerated
 # here and normalised in parse_pasal_heading.
-PASAL_HEADING = re.compile(r"^Pasa[l1I]\s*((?:[\dOoIl]\s?){1,4}[A-Z]?|[IVXLl]{1,6})\s*[}'’\]]?$")
+# 'Pasal' itself as OCR reads it: 'Pasa1', 'PasaJ22', 'Pasa7224', 'PaseJ 227', 'PasaT 274',
+# 'Pasd72'; and digits read as letters: 'Pasal T4', 'Pasal L72', 'PasaJ2TO' (see below).
+PASAL_HEADING = re.compile(
+    r"^Pas(?:[ae][l1IJ7T]|d)\s*((?:[\dOoIlTL]\s?){1,4}[A-Z]?|[IVXLl]{1,6})\s*[}'’\]]?$"
+)
+# T for 7 and L for 1 only before another digit: a final letter is a suffix ('Pasal 88L').
+HEADING_DIGITS = re.compile(r"(?:[\dOoIl]|[TL](?=[\dOoIl]))+")
 BAB_HEADING = re.compile(r"^BAB\s+([IVXLCl]+[A-Z]?)$")
 BAGIAN_HEADING = re.compile(r"^Bagian\s+(Ke[a-z]+|Pertama)(\s+[A-Z])?$")
 PARAGRAF_HEADING = re.compile(r"^Paragraf\s+(\d+[A-Z]?)$")
 
 # '(1) text', '(1a) text', and OCR variants '(21 text', '(4l', '(2]', '( 1)'
 AYAT_MARKER = re.compile(r"^\(\s*([0-9Il]{1,3})([a-z])?\s*([)\]}|])?\s*(.*)$")
+# Markers whose brackets OCR read as letters: 'l2l Pelaksanaan …', '2l Perjanjian …', and a
+# first ayat that lost its opening bracket: '1) Perjanjian …'. Accepted only in numbering order.
+# Also '(s)' for (5) and 'l2t' for (2), alone on their line.
+AYAT_OCR = re.compile(r"^(?:[(lI|]([0-9sS]{1,2})[)lI|t\]]|([0-9]{1,2})[lI|])(?:\s+([A-Z“\"(].*))?$")
+FIRST_AYAT_OCR = re.compile(r"^1\)\s+([A-Z].*)$")
 LIST_ITEM = re.compile(r"^([a-z]|\d{1,2})\s?[.)](\s|$)")
 # Point numbers as OCR reads them: '17.', 'L7.', '3O.'; see point_number()
 POINT_MARKER = re.compile(r"^([\dOoIlL]{1,3})\s?\.\s*(.*)$")
@@ -67,7 +78,10 @@ def split_merged_lines(lines: list[Line]) -> list[Line]:
 
 
 # Searched anywhere in the line: OCR sometimes breaks 'Agar setiap' onto the previous line.
-CLOSING = re.compile(r"^Agar\s+setiap\s+orang\s+mengetahui|mengetahuinya,?\s*memerintah", re.I)
+# OCR: 'Agar settap orang …', and 'Agar' at the foot of one page repeated at the top of the next.
+CLOSING = re.compile(
+    r"^Agar\s+(Agar\s+)?se\S{2,4}p\s+orang\s+mengetahui|mengetahuinya,?\s*memerintah", re.I
+)
 PENJELASAN_START = re.compile(r"^PENJELASAN$")
 PENJELASAN_OCR = re.compile(r"^PENJ\S{3,8}$")  # e.g. 'PENJET,ASAN'; only with 'ATAS' next
 UMUM = re.compile(r"^(I\s*\.?\s*)?UMUM$")
@@ -109,13 +123,39 @@ def parse_pasal_heading(text: str, roman_allowed: bool) -> HeadingNumber | None:
         return HeadingNumber(numeral, roman_to_int(numeral), "", roman=True)
     if not re.search(r"\d", token):
         return None  # letters only, in a document numbered in arabic: not a heading
-    number_part = re.match(r"[\dOoIl]+", token).group()
+    found = HEADING_DIGITS.match(token)
+    if not found:
+        return None
+    number_part = found.group()
     suffix = token[len(number_part) :]
-    number = number_part.translate(str.maketrans("OoIl", "0011"))
+    number = number_part.translate(str.maketrans("OoIlTL", "001171"))
+    if not number.isdigit() or not re.fullmatch(r"[A-Z]?", suffix):
+        return None
     return HeadingNumber(number + suffix, int(number), suffix, roman=False)
 
 
 # ---------------------------------------------------------------- text helpers
+
+
+# 'Pa l22', 'Pasc.l232', 'Pa 1232': the word Pasal damaged, its 'l' glued to the number.
+DAMAGED_PASAL = re.compile(r"\bPa[sc.]{0,3}\s?[l1](?=\d{2,3}\b)")
+# 'ayat l2l', 'Ayat l4l', 'ayat (21': the brackets read as letters or as a 1.
+AYAT_BRACKETS = re.compile(r"\b([Aa]yat\s)[l(]([1-9])[l)1](?![\d)])")
+# A number with capital O, l or I in it: '2OO3', 'lO2', '4O'. Lowercase 'o' is left alone:
+# '5oo/o' is OCR's '50%'.
+OCR_NUMBER = re.compile(r"(?<![\w(.])(?=[\dOlI]*\d)(?=[\dOlI]*[OlI])[\dOlI]{2,}(?![\w)])")
+
+
+# 'paling lama2 (dua) tahun': a number glued to the word before it, written out after it.
+GLUED_NUMBER = re.compile(r"(?<=[a-z])(?=\d{1,3}\s?\([a-z ]+\))")
+
+
+def fix_ocr_digits(text: str) -> str:
+    """Letters OCR put in numbers and references, as a scanned copy reads them."""
+    text = GLUED_NUMBER.sub(" ", text)
+    text = DAMAGED_PASAL.sub("Pasal ", text)
+    text = AYAT_BRACKETS.sub(r"\1(\2)", text)
+    return OCR_NUMBER.sub(lambda m: m.group(0).translate(str.maketrans("OlI", "011")), text)
 
 
 def join_lines(lines: list[str]) -> str:
@@ -134,14 +174,23 @@ def parse_ayat(lines: list[Line], first_must_be_one: bool, where: str, warnings:
     intro: list[str] = []
     ayat: list[tuple[str, list[str]]] = []
     last_number, last_suffix = 0, ""
+    previous = ""
+    events: list[tuple[str | None, str]] = []  # (ayat number or None, text), in reading order
 
     for line in lines:
         chosen = None
         match = AYAT_MARKER.match(line.text)
         # A real marker is followed by nothing or by the start of a sentence. '(4), maka …' or
-        # '(1) huruf a …' at the start of a line is a wrapped reference, not a marker.
-        if match and match.group(4) and not re.match(r"^[A-Z0-9“\"'(]", match.group(4)):
+        # '(1) huruf a …' at the start of a line is a wrapped reference, not a marker. After a
+        # finished sentence, a lowercase word is OCR's ('(21 lembaga' for 'Lembaga').
+        if (
+            match
+            and match.group(4)
+            and not re.match(r"^[A-Z0-9“\"'(]", match.group(4))
+            and not (previous.endswith(".") and re.match(r"^[a-z]{3}", match.group(4)))
+        ):
             match = None
+        previous = line.text
         if match:
             digits = match.group(1).replace("I", "1").replace("l", "1")
             suffix, close, rest = match.group(2) or "", match.group(3), match.group(4)
@@ -167,15 +216,109 @@ def parse_ayat(lines: list[Line], first_must_be_one: bool, where: str, warnings:
                     chosen = (number, suf)
                 if chosen:
                     break
+        # Not a marker by the pattern above ('(7t' reads there as 7 with a suffix 't'): try the
+        # forms OCR damages.
+        if chosen:
+            pass
+        elif not ayat and not intro and (first := FIRST_AYAT_OCR.match(line.text)):
+            chosen, rest = (1, ""), first.group(1)
+        elif ayat and (damaged := AYAT_OCR.match(line.text)):
+            digits = (damaged.group(1) or damaged.group(2)).replace("s", "5").replace("S", "5")
+            rest = damaged.group(3) or ""
+            # '7' for '2' as well as the bracket: 'l7l Dalam …' where ayat (2) is due.
+            for number in dict.fromkeys([int(digits), 2 if digits == "7" else int(digits)]):
+                if not last_suffix and number == last_number + 1:
+                    chosen = (number, "")
+                    break
         if chosen:
             last_number, last_suffix = chosen
             ayat.append((f"{chosen[0]}{chosen[1]}", [rest] if rest else []))
+            events.append((f"{chosen[0]}{chosen[1]}", rest))
         elif ayat:
             ayat[-1][1].append(line.text)
+            events.append((None, line.text))
         else:
             intro.append(line.text)
+            events.append((None, line.text))
 
+    if any(not text for _, text in ayat):
+        rebuilt = markers_in_a_column(events)
+        if rebuilt is not None:
+            intro, ayat = rebuilt
     return join_lines(intro), [Ayat(number=n, text=join_lines(t)) for n, t in ayat]
+
+
+def paragraphs(lines: list[str]) -> list[list[str]]:
+    """Split at a finished sentence followed by a capital letter that does not start a list
+    item."""
+    out: list[list[str]] = []
+    for text in lines:
+        if out and out[-1][-1].endswith(".") and text[:1].isupper() and not LIST_ITEM.match(text):
+            out.append([text])
+        elif out:
+            out[-1].append(text)
+        else:
+            out.append([text])
+    return out
+
+
+def markers_in_a_column(events: list[tuple[str | None, str]]):
+    """Scanned pages where OCR read the ayat numbers as a column of their own: '(1)', '(2)', …
+    come as bare lines before, after or between the text they number. Each stretch from one
+    marker that has text on its line to the next is split into sentences and handed out to
+    its markers in order, but only when the counts match exactly. None when they do not."""
+    stretches: list[tuple[tuple[str, str] | None, list[tuple[str | None, str]]]] = [(None, [])]
+    for number, text in events:
+        if number is not None and text:
+            stretches.append(((number, text), []))
+        else:
+            stretches[-1][1].append((number, text))
+    intro: list[str] = []
+    ayat: list[tuple[str, list[str]]] = []
+    for lead, items in stretches:
+        bare = [number for number, _ in items if number is not None]
+        texts = [text for number, text in items if number is None and not BARE_MARKER.match(text)]
+        # Bare markers the numbering order could not take, such as '(1)' after 't2l' and '(3)'.
+        unplaced = [text for number, text in items if number is None and BARE_MARKER.match(text)]
+        if not bare and not unplaced:
+            if lead:
+                ayat.append((lead[0], [lead[1], *texts]))
+            else:
+                intro += texts
+            continue
+        numbers = [lead[0]] if lead else []
+        numbers += bare
+        if not all(n.isdigit() for n in numbers):
+            return None
+        taken = {int(n) for n in numbers}
+        for text in unplaced:
+            fits = [n for n in bare_numbers(text) if n not in taken]
+            if not fits:
+                return None
+            taken.add(fits[0])
+        owners = sorted(taken)
+        if owners != list(range(owners[0], owners[0] + len(owners))):
+            return None
+        if lead and owners[0] != int(lead[0]):
+            return None
+        pieces = paragraphs(([lead[1]] if lead else []) + texts)
+        if len(pieces) != len(owners):
+            return None
+        ayat += [(str(n), piece) for n, piece in zip(owners, pieces, strict=True)]
+    return intro, ayat
+
+
+# A marker alone on its line, as OCR reads it: '(1)', '(21', 't2l', '(s)', '(7t'.
+BARE_MARKER = re.compile(r"^[(lIt|]\s*([0-9sS]{1,2})\s*[)lIt|\]]?$")
+
+
+def bare_numbers(text: str) -> list[int]:
+    """The numbers a bare marker may stand for: '(21' is (2) or (21)."""
+    digits = BARE_MARKER.match(text).group(1).replace("s", "5").replace("S", "5")
+    found = [int(digits)]
+    if len(digits) == 2 and digits.endswith("1"):
+        found.insert(0, int(digits[0]))
+    return found
 
 
 # ---------------------------------------------------------------- segmentation
@@ -252,13 +395,18 @@ def segment(
             return first_any or h.value == 1
         if roman and not h.roman:
             return False
-        if h.value != expected and not (h.value == expected + 1 and not in_points):
-            return False
-        if in_points and previous.rstrip().endswith("berikut:"):
-            return False  # the instruction just introduced this heading: it's embedded
         # A heading follows a finished sentence, or is followed by the start of an article.
         # 'Pasal 64' wrapped mid-sentence is followed by lowercase text such as 'ayat (1) …'.
         starts_article = bool(re.match(r"^(\(\s*[0-9Il]|[A-Z])", nxt))
+        skipped = h.value - expected
+        if skipped not in (0, 1) or (skipped == 1 and in_points):
+            # Two or three headings OCR could not read in a row: take the next one only when
+            # it stands exactly where a heading does, or the rest of the law is lost.
+            if not (2 <= skipped <= 3 and not in_points and ends_sentence(previous)):
+                return False
+            return starts_article
+        if in_points and previous.rstrip().endswith("berikut:"):
+            return False  # the instruction just introduced this heading: it's embedded
         return ends_sentence(previous) or current is None or starts_article
 
     while i < len(lines):
@@ -305,8 +453,9 @@ def segment(
         if heading:
             nxt = lines[i + 1].text if i + 1 < len(lines) else ""
             if is_own(heading, current, in_points, nxt):
-                if expected is not None and heading.value == expected + 1:
-                    warnings.append(f"{where}: Pasal {expected} heading not found (OCR?)")
+                if expected is not None:
+                    for lost in range(expected, heading.value):
+                        warnings.append(f"{where}: Pasal {lost} heading not found (OCR?)")
                 blocks.append(ArticleBlock(heading, dict(context), line))
                 expected = heading.value + 1
                 previous = ":"

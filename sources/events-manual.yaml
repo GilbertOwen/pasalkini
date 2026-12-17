@@ -1,6 +1,7 @@
 # Change events that no single article or amendment point states, entered by hand.
 # Each one quotes the text it relies on. The rest of the events are extracted automatically
-# from the parsed documents (see sources/events-review.csv).
+# from the parsed documents (see sources/events-review.csv). An event counts only once the
+# instrument in its source_id is active (temporal/events.py).
 
 events:
   - id: perppu-2-2022/pasal-185:revoke:uu-11-2020
@@ -25,6 +26,32 @@ events:
       Putusan MK 91/PUU-XVIII/2020 (diucapkan 25 November 2021): UU 11/2020 inkonstitusional
       bersyarat dan tetap berlaku sampai dilakukan perbaikan dalam tenggang waktu 2 tahun.
 
+  - id: uu-27-2026/pasal-311:repeal:uu-13-2003
+    op: repeal_law
+    effective_on: 2026-10-28
+    source_id: uu-27-2026/pasal-311
+    target: uu-13-2003
+    order: -10  # before the new law's own articles take effect the same day
+    note: >-
+      UU 27/2026 Pasal 311: "Pada saat Undang-Undang ini mulai berlaku: a. Undang-Undang Nomor
+      13 Tahun 2003 tentang Ketenagakerjaan ...; b. Bab IV Bagian Kesatu Pasal 80 huruf a dan
+      Bagian Kedua Pasal 81 dalam lampiran Undang-Undang Nomor 6 Tahun 2023 ..., dicabut dan
+      dinyatakan tidak berlaku." Pasal 81 UU 6/2023 hanya mengubah pasal UU 13/2003, jadi semua
+      bunyinya ikut berakhir bersama pasal UU 13/2003.
+
+  - id: uu-27-2026/pasal-310:conditional:pp-35-2021,pp-36-2021,pp-51-2023,pp-49-2025,permenaker-7-2026
+    op: conditional_instrument
+    effective_on: 2026-10-28
+    source_id: uu-27-2026/pasal-310
+    target: pp-35-2021,pp-36-2021,pp-51-2023,pp-49-2025,permenaker-7-2026
+    order: 10
+    note: >-
+      UU 27/2026 Pasal 310: "semua peraturan perundang-undangan yang merupakan peraturan
+      pelaksanaan dari: a. Undang-Undang Nomor 13 Tahun 2003 ...; dan b. Undang-Undang Nomor 6
+      Tahun 2023 ..., dinyatakan masih tetap berlaku sepanjang tidak bertentangan dengan
+      ketentuan dalam Undang-Undang ini." (Bahwa kelima peraturan ini termasuk peraturan
+      pelaksanaan tersebut adalah bacaan PasalKini, belum diperiksa orang.)
+
   - id: perppu-2-2022/pasal-184:conditional:pp-35-2021,pp-36-2021
     op: conditional_instrument
     effective_on: 2022-12-30
@@ -36,3 +63,177 @@ events:
       peraturan pelaksanaan dari Undang-Undang Nomor 11 Tahun 2020 tentang Cipta Kerja masih
       tetap berlaku sepanjang tidak bertentangan dengan Peraturan Pemerintah Pengganti
       Undang-Undang ini."
+
+  # PP 35/2021 articles that UU 27/2026 contradicts. Pasal 310 keeps PP 35/2021 only
+  # 'sepanjang tidak bertentangan', so each one stops applying on 28 Oktober 2026. The basis
+  # is Pasal 310; the text names the article it conflicts with, so that the answer step looks
+  # that article up. The note says no numbers: the model must quote the law, not this file.
+  # Claude's reading of 2026-12-17, compared article by article; not checked by a person.
+  # The difference found is in the comment above each event.
+  # pekerjaan yang selesai dalam waktu tidak terlalu lama: paling lama 2 tahun (PP: 5 tahun)
+  - id: uu-27-2026/pasal-310:supersede:pp-35-2021/pasal-6
+    op: supersede
+    effective_on: 2026-10-28
+    source_id: uu-27-2026/pasal-310
+    target: pp-35-2021/pasal-6
+    order: 20  # after the Pasal 310 condition the same day
+    text: Pasal 6 tidak berlaku lagi karena bertentangan dengan UU 27/2026 Pasal 87 ayat (1) huruf b.
+    note: >-
+      Bertentangan dengan UU 27/2026 Pasal 87 ayat (1) huruf b. PP 35/2021 tetap berlaku hanya sepanjang tidak
+      bertentangan dengan UU 27/2026 (Pasal 310).
+
+  # PKWT paling lama 2 tahun, diperpanjang paling banyak 2 kali masing-masing paling lama 1 tahun (PP: 5 tahun)
+  - id: uu-27-2026/pasal-310:supersede:pp-35-2021/pasal-8
+    op: supersede
+    effective_on: 2026-10-28
+    source_id: uu-27-2026/pasal-310
+    target: pp-35-2021/pasal-8
+    order: 20  # after the Pasal 310 condition the same day
+    text: Pasal 8 tidak berlaku lagi karena bertentangan dengan UU 27/2026 Pasal 82 ayat (2).
+    note: >-
+      Bertentangan dengan UU 27/2026 Pasal 82 ayat (2). PP 35/2021 tetap berlaku hanya sepanjang tidak
+      bertentangan dengan UU 27/2026 (Pasal 310).
+
+  # PKWT berdasarkan selesainya pekerjaan juga paling lama 2 tahun + 2 perpanjangan (PP: diperpanjang sampai selesai)
+  - id: uu-27-2026/pasal-310:supersede:pp-35-2021/pasal-9
+    op: supersede
+    effective_on: 2026-10-28
+    source_id: uu-27-2026/pasal-310
+    target: pp-35-2021/pasal-9
+    order: 20  # after the Pasal 310 condition the same day
+    text: Pasal 9 tidak berlaku lagi karena bertentangan dengan UU 27/2026 Pasal 82 ayat (2).
+    note: >-
+      Bertentangan dengan UU 27/2026 Pasal 82 ayat (2). PP 35/2021 tetap berlaku hanya sepanjang tidak
+      bertentangan dengan UU 27/2026 (Pasal 310).
+
+  # pengusaha tidak bersedia menerima pekerja: pesangon 2 kali (PP: 1 kali)
+  - id: uu-27-2026/pasal-310:supersede:pp-35-2021/pasal-41
+    op: supersede
+    effective_on: 2026-10-28
+    source_id: uu-27-2026/pasal-310
+    target: pp-35-2021/pasal-41
+    order: 20  # after the Pasal 310 condition the same day
+    text: Pasal 41 tidak berlaku lagi karena bertentangan dengan UU 27/2026 Pasal 236.
+    note: >-
+      Bertentangan dengan UU 27/2026 Pasal 236. PP 35/2021 tetap berlaku hanya sepanjang tidak
+      bertentangan dengan UU 27/2026 (Pasal 310).
+
+  # pengambilalihan dengan syarat kerja berubah: tidak ada lagi pesangon 0,5 kali
+  - id: uu-27-2026/pasal-310:supersede:pp-35-2021/pasal-42
+    op: supersede
+    effective_on: 2026-10-28
+    source_id: uu-27-2026/pasal-310
+    target: pp-35-2021/pasal-42
+    order: 20  # after the Pasal 310 condition the same day
+    text: Pasal 42 tidak berlaku lagi karena bertentangan dengan UU 27/2026 Pasal 236.
+    note: >-
+      Bertentangan dengan UU 27/2026 Pasal 236. PP 35/2021 tetap berlaku hanya sepanjang tidak
+      bertentangan dengan UU 27/2026 (Pasal 310).
+
+  # efisiensi tidak lagi termasuk alasan PHK
+  - id: uu-27-2026/pasal-310:supersede:pp-35-2021/pasal-43
+    op: supersede
+    effective_on: 2026-10-28
+    source_id: uu-27-2026/pasal-310
+    target: pp-35-2021/pasal-43
+    order: 20  # after the Pasal 310 condition the same day
+    text: Pasal 43 tidak berlaku lagi karena bertentangan dengan UU 27/2026 Pasal 231.
+    note: >-
+      Bertentangan dengan UU 27/2026 Pasal 231. PP 35/2021 tetap berlaku hanya sepanjang tidak
+      bertentangan dengan UU 27/2026 (Pasal 310).
+
+  # tutup karena rugi: pesangon 1 kali (PP: 0,5); tutup permanen: UPMK 1,5 kali (PP: 1)
+  - id: uu-27-2026/pasal-310:supersede:pp-35-2021/pasal-44
+    op: supersede
+    effective_on: 2026-10-28
+    source_id: uu-27-2026/pasal-310
+    target: pp-35-2021/pasal-44
+    order: 20  # after the Pasal 310 condition the same day
+    text: Pasal 44 tidak berlaku lagi karena bertentangan dengan UU 27/2026 Pasal 237 dan Pasal 238.
+    note: >-
+      Bertentangan dengan UU 27/2026 Pasal 237 dan Pasal 238. PP 35/2021 tetap berlaku hanya sepanjang tidak
+      bertentangan dengan UU 27/2026 (Pasal 310).
+
+  # keadaan memaksa: pesangon 1 kali (PP: 0,5 atau 0,75)
+  - id: uu-27-2026/pasal-310:supersede:pp-35-2021/pasal-45
+    op: supersede
+    effective_on: 2026-10-28
+    source_id: uu-27-2026/pasal-310
+    target: pp-35-2021/pasal-45
+    order: 20  # after the Pasal 310 condition the same day
+    text: Pasal 45 tidak berlaku lagi karena bertentangan dengan UU 27/2026 Pasal 239.
+    note: >-
+      Bertentangan dengan UU 27/2026 Pasal 239. PP 35/2021 tetap berlaku hanya sepanjang tidak
+      bertentangan dengan UU 27/2026 (Pasal 310).
+
+  # PKPU: pesangon 1 kali (PP: 0,5 bila rugi)
+  - id: uu-27-2026/pasal-310:supersede:pp-35-2021/pasal-46
+    op: supersede
+    effective_on: 2026-10-28
+    source_id: uu-27-2026/pasal-310
+    target: pp-35-2021/pasal-46
+    order: 20  # after the Pasal 310 condition the same day
+    text: Pasal 46 tidak berlaku lagi karena bertentangan dengan UU 27/2026 Pasal 240.
+    note: >-
+      Bertentangan dengan UU 27/2026 Pasal 240. PP 35/2021 tetap berlaku hanya sepanjang tidak
+      bertentangan dengan UU 27/2026 (Pasal 310).
+
+  # pailit: pesangon 1 kali (PP: 0,5)
+  - id: uu-27-2026/pasal-310:supersede:pp-35-2021/pasal-47
+    op: supersede
+    effective_on: 2026-10-28
+    source_id: uu-27-2026/pasal-310
+    target: pp-35-2021/pasal-47
+    order: 20  # after the Pasal 310 condition the same day
+    text: Pasal 47 tidak berlaku lagi karena bertentangan dengan UU 27/2026 Pasal 240.
+    note: >-
+      Bertentangan dengan UU 27/2026 Pasal 240. PP 35/2021 tetap berlaku hanya sepanjang tidak
+      bertentangan dengan UU 27/2026 (Pasal 310).
+
+  # PHK atas permohonan pekerja karena perbuatan pengusaha: pesangon 2 kali (PP: 1)
+  - id: uu-27-2026/pasal-310:supersede:pp-35-2021/pasal-48
+    op: supersede
+    effective_on: 2026-10-28
+    source_id: uu-27-2026/pasal-310
+    target: pp-35-2021/pasal-48
+    order: 20  # after the Pasal 310 condition the same day
+    text: Pasal 48 tidak berlaku lagi karena bertentangan dengan UU 27/2026 Pasal 241 ayat (1).
+    note: >-
+      Bertentangan dengan UU 27/2026 Pasal 241 ayat (1). PP 35/2021 tetap berlaku hanya sepanjang tidak
+      bertentangan dengan UU 27/2026 (Pasal 310).
+
+  # pelanggaran setelah SP3: pesangon 1 kali (PP: 0,5); pelanggaran mendesak bukan lagi alasan PHK
+  - id: uu-27-2026/pasal-310:supersede:pp-35-2021/pasal-52
+    op: supersede
+    effective_on: 2026-10-28
+    source_id: uu-27-2026/pasal-310
+    target: pp-35-2021/pasal-52
+    order: 20  # after the Pasal 310 condition the same day
+    text: Pasal 52 tidak berlaku lagi karena bertentangan dengan UU 27/2026 Pasal 244 dan Pasal 231.
+    note: >-
+      Bertentangan dengan UU 27/2026 Pasal 244 dan Pasal 231. PP 35/2021 tetap berlaku hanya sepanjang tidak
+      bertentangan dengan UU 27/2026 (Pasal 310).
+
+  # sakit berkepanjangan: UPMK 2 kali (PP: 1)
+  - id: uu-27-2026/pasal-310:supersede:pp-35-2021/pasal-55
+    op: supersede
+    effective_on: 2026-10-28
+    source_id: uu-27-2026/pasal-310
+    target: pp-35-2021/pasal-55
+    order: 20  # after the Pasal 310 condition the same day
+    text: Pasal 55 tidak berlaku lagi karena bertentangan dengan UU 27/2026 Pasal 246.
+    note: >-
+      Bertentangan dengan UU 27/2026 Pasal 246. PP 35/2021 tetap berlaku hanya sepanjang tidak
+      bertentangan dengan UU 27/2026 (Pasal 310).
+
+  # pensiun: pesangon 2 kali (PP: 1,75)
+  - id: uu-27-2026/pasal-310:supersede:pp-35-2021/pasal-56
+    op: supersede
+    effective_on: 2026-10-28
+    source_id: uu-27-2026/pasal-310
+    target: pp-35-2021/pasal-56
+    order: 20  # after the Pasal 310 condition the same day
+    text: Pasal 56 tidak berlaku lagi karena bertentangan dengan UU 27/2026 Pasal 247.
+    note: >-
+      Bertentangan dengan UU 27/2026 Pasal 247. PP 35/2021 tetap berlaku hanya sepanjang tidak
+      bertentangan dengan UU 27/2026 (Pasal 310).

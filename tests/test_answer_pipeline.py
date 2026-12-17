@@ -849,3 +849,33 @@ def test_a_quote_of_when_an_article_applied_is_not_evidence_of_what_it_says():
     asked = ScriptedChat(intent="status", selections=[picks((OLD.source_id, OLD.title))])
     kept = run(asked, "Apakah aturan lembur 3 jam masih berlaku?", date(2019, 6, 1))
     assert kept.passages[0].quote == OLD.title and kept.passages[0].spans == []
+
+
+def test_a_superseded_article_brings_the_article_that_replaced_it():
+    from pasalkini.answer.pipeline import replacing_articles
+
+    gone = dated(
+        "uu-27-2026/pasal-310",
+        "pp-35-2021/pasal-8",
+        "Pasal 8 tidak berlaku lagi karena bertentangan dengan UU 27/2026 Pasal 82 ayat (2).",
+        "2026-10-28",
+        status="repealed",
+    )
+    still = dated("pp-35-2021/pasal-57", "pp-35-2021/pasal-57", "pesangon 2 kali", "2021-02-02")
+    assert replacing_articles([gone, still]) == ["uu-27-2026/pasal-82"]
+
+
+def test_a_conditional_regulation_gives_way_to_the_laws_own_articles():
+    from pasalkini.answer.pipeline import superior_articles
+
+    def pp(n, rulings):
+        chunk = dated(f"pp-35-2021/pasal-{n}", f"pp-35-2021/pasal-{n}", "PKWT", "2021-02-02")
+        return replace(chunk, status="conditional", rulings=rulings)
+
+    law = dated("uu-27-2026/pasal-82", "uu-27-2026/pasal-82", "Perjanjian Kerja", "2026-10-28")
+    under_law = [pp(n, ("uu-27-2026/pasal-310",)) for n in range(1, 9)] + [law]
+    assert superior_articles(under_law, 5) == ["uu-27-2026/pasal-82"]
+    # A condition set by a Perppu or by a court ruling brings nothing up.
+    frame = dated("perppu-2-2022/pasal-80", "perppu-2-2022/pasal-80", "Dalam rangka", "2022-12-30")
+    under_perppu = [pp(n, ("perppu-2-2022/pasal-184", "mk-91-puu-xviii-2020")) for n in range(5)]
+    assert superior_articles(under_perppu + [frame], 5) == []

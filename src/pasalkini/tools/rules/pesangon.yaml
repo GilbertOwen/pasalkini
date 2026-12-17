@@ -5,7 +5,8 @@
 # uang_pisah: separation pay set by the employment contract, company rules or collective
 # agreement, so the calculator cannot compute it.
 
-# The article of the labor law that holds the tables, at every date (its wording changed).
+# The article of the labor law that holds the tables (its wording changed over time); a regime
+# may name another with its own law_article (UU 27/2026 Pasal 232).
 law_article: uu-13-2003/pasal-156
 
 tables:
@@ -20,6 +21,7 @@ regimes:
     tables_basis: uu-13-2003/pasal-156
     pesangon_is_minimum: true  # Pasal 156 ayat (2): "paling sedikit"
     housing_medical_pct: 15  # Pasal 156 ayat (4) huruf c, of pesangon and/or UPMK
+    minimum_note: "UU 13/2003 Pasal 156 ayat (2): besaran uang pesangon paling sedikit."
     reasons:
       pelanggaran_setelah_sp3: {pesangon: 1, upmk: 1, basis: uu-13-2003/pasal-161, label: "pekerja melanggar perjanjian kerja, peraturan perusahaan atau PKB setelah surat peringatan pertama, kedua dan ketiga"}
       perubahan_status_pekerja_menolak: {pesangon: 1, upmk: 1, basis: uu-13-2003/pasal-163, label: "perubahan status, penggabungan, peleburan atau perubahan kepemilikan perusahaan, dan pekerja tidak bersedia melanjutkan hubungan kerja"}
@@ -52,11 +54,15 @@ regimes:
 
   - id: pp-35-2021
     valid_from: 2021-02-02
+    valid_to: 2026-10-28  # UU 27/2026 sets the multipliers itself (Pasal 232 to 249)
     tables_basis: pp-35-2021/pasal-40
     pesangon_is_minimum: false  # Pasal 40 ayat (2): "diberikan dengan ketentuan"
     minimum_from: 2024-10-31  # MK 168/PUU-XXI/2023 read Pasal 156 ayat (2) as "paling sedikit"
     minimum_basis: mk-168-puu-xxi-2023/amar-22
     housing_medical_pct: 0  # removed by UU 11/2020; not restored by MK 168 (amar 24)
+    micro_small: >-
+      Untuk usaha mikro dan usaha kecil, besaran uang pesangon, UPMK, UPH dan uang pisah
+      ditentukan berdasarkan kesepakatan (PP 35/2021 Pasal 59).
     reasons:
       penggabungan_peleburan_pemisahan: {pesangon: 1, upmk: 1, basis: pp-35-2021/pasal-41, label: "penggabungan, peleburan atau pemisahan perusahaan"}
       pengambilalihan: {pesangon: 1, upmk: 1, basis: pp-35-2021/pasal-42, label: "pengambilalihan perusahaan"}
@@ -78,3 +84,55 @@ regimes:
       sakit_berkepanjangan: {pesangon: 2, upmk: 1, basis: pp-35-2021/pasal-55, label: "pekerja sakit berkepanjangan atau cacat akibat kecelakaan kerja lebih dari 12 bulan"}
       pensiun: {pesangon: 1.75, upmk: 1, basis: pp-35-2021/pasal-56, label: "pekerja memasuki usia pensiun"}
       meninggal: {pesangon: 2, upmk: 1, basis: pp-35-2021/pasal-57, label: "pekerja meninggal dunia"}
+
+  # UU 27/2026 tentang Pelindungan Ketenagakerjaan, in force from 28 Oktober 2026 (Pasal 313).
+  # Read from the parsed BPK copy on 2026-12-17; needs a person's review like the rest.
+  - id: uu-27-2026
+    valid_from: 2026-10-28
+    law_article: uu-27-2026/pasal-232
+    tables_basis: uu-27-2026/pasal-232  # same tables as before, ayat (2) and (3)
+    pesangon_is_minimum: true  # Pasal 232 ayat (2): "paling sedikit"
+    minimum_note: "UU 27/2026 Pasal 232 ayat (2): besaran uang pesangon paling sedikit."
+    housing_medical_pct: 0  # Pasal 232 ayat (4) lists no housing or medical allowance
+    separation_minimum: >-
+      jika PK, PP atau PKB tidak mengaturnya, dapat ditetapkan paling sedikit 1 bulan upah
+      (UU 27/2026 Pasal 233 ayat (2))
+    micro_small: >-
+      Untuk usaha mikro dan usaha kecil, besaran uang pesangon, UPMK, uang penggantian hak dan
+      uang pisah ditentukan berdasarkan kesepakatan (UU 27/2026 Pasal 250).
+    reasons:
+      perubahan_perusahaan_pekerja_menolak: {pesangon: 1, upmk: 1, basis: uu-27-2026/pasal-236, label: "penggabungan, peleburan, pengambilalihan atau pemisahan perusahaan, dan pekerja tidak bersedia melanjutkan hubungan kerja"}
+      perubahan_perusahaan_pengusaha_menolak: {pesangon: 2, upmk: 1, basis: uu-27-2026/pasal-236, label: "penggabungan, peleburan, pengambilalihan atau pemisahan perusahaan, dan pengusaha tidak bersedia menerima pekerja"}
+      tutup_rugi_2_tahun: {pesangon: 1, upmk: 1, basis: uu-27-2026/pasal-237, label: "perusahaan tutup karena rugi terus-menerus selama 2 tahun"}
+      tutup_permanen: {pesangon: 1, upmk: 1.5, basis: uu-27-2026/pasal-238, label: "perusahaan tutup karena keputusan pemilik untuk tutup permanen"}
+      force_majeure: {pesangon: 1, upmk: 1, basis: uu-27-2026/pasal-239, label: "keadaan memaksa (kahar)"}
+      pkpu: {pesangon: 1, upmk: 1, basis: uu-27-2026/pasal-240, label: "perusahaan dalam penundaan kewajiban pembayaran utang (PKPU)"}
+      pailit: {pesangon: 1, upmk: 1, basis: uu-27-2026/pasal-240, label: "perusahaan pailit"}
+      pengusaha_melakukan_pelanggaran: {pesangon: 2, upmk: 1, basis: uu-27-2026/pasal-241, label: "pekerja meminta PHK karena perbuatan pengusaha, misalnya menganiaya atau tidak membayar upah 3 bulan berturut-turut"}
+      pengusaha_tidak_terbukti_melanggar: {pesangon: 0, upmk: 0, uang_pisah: true, basis: uu-27-2026/pasal-241, label: "pekerja meminta PHK karena perbuatan pengusaha, tetapi lembaga penyelesaian perselisihan menyatakan pengusaha tidak melakukannya"}
+      mengundurkan_diri: {pesangon: 0, upmk: 0, uang_pisah: true, basis: uu-27-2026/pasal-242, label: "pekerja mengundurkan diri atas kemauan sendiri"}
+      mangkir: {pesangon: 0, upmk: 0, uang_pisah: true, basis: uu-27-2026/pasal-243, label: "pekerja mangkir 5 hari kerja atau lebih berturut-turut dan sudah dipanggil 2 kali secara patut"}
+      pelanggaran_setelah_sp3: {pesangon: 1, upmk: 1, basis: uu-27-2026/pasal-244, label: "pekerja melanggar perjanjian kerja, peraturan perusahaan atau PKB setelah surat peringatan pertama, kedua dan ketiga"}
+      ditahan_merugikan_perusahaan: {pesangon: 0, upmk: 0, uang_pisah: true, basis: uu-27-2026/pasal-245, label: "pekerja 6 bulan tidak dapat bekerja karena ditahan pihak berwajib, dan perkaranya merugikan perusahaan"}
+      ditahan_tidak_merugikan_perusahaan: {pesangon: 0, upmk: 1, basis: uu-27-2026/pasal-245, label: "pekerja 6 bulan tidak dapat bekerja karena ditahan pihak berwajib, dan perkaranya tidak merugikan perusahaan"}
+      ditahan_dinyatakan_bersalah: {pesangon: 0, upmk: 0, uang_pisah: true, basis: uu-27-2026/pasal-245, label: "pekerja yang ditahan dinyatakan bersalah oleh pengadilan sebelum 6 bulan"}
+      sakit_berkepanjangan: {pesangon: 2, upmk: 2, basis: uu-27-2026/pasal-246, label: "pekerja sakit berkepanjangan atau disabilitas akibat kecelakaan kerja lebih dari 12 bulan"}
+      pensiun:
+        label: "pekerja memasuki usia pensiun"
+        pesangon: 2
+        upmk: 1
+        basis: uu-27-2026/pasal-247
+        note: >-
+          Jika pemberi kerja mengikutkan pekerja dalam program pensiun, iuran yang dibayar pemberi
+          kerja dapat diperhitungkan dengan pesangon; selisihnya tetap dibayar (UU 27/2026 Pasal
+          248).
+      meninggal: {pesangon: 2, upmk: 1, basis: uu-27-2026/pasal-249, label: "pekerja meninggal dunia (dibayarkan kepada ahli waris)"}
+      # Not a reason in UU 27/2026 Pasal 231. Listed so that a question about it is answered with
+      # this instead of being forced into the nearest reason above.
+      efisiensi:
+        label: "efisiensi (tidak lagi disebut sebagai alasan PHK dalam UU 27/2026)"
+        basis: uu-27-2026/pasal-231
+        unsupported: >-
+          UU 27/2026 Pasal 231 tidak lagi memuat efisiensi sebagai alasan PHK, jadi tidak ada
+          faktor pengali yang dapat dihitung untuk alasan ini. PHK seperti ini perlu dicek manual
+          atau ditanyakan ke dinas ketenagakerjaan.

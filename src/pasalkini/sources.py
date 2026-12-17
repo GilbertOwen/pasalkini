@@ -32,6 +32,9 @@ class ParseHints(BaseModel):
     scope_end: str | None = None  # exact line where it ends, e.g. 'BAB V'
     own_numbering: Literal["arabic", "roman"] = "arabic"  # amending regulations use Pasal I, II
     penjelasan: bool = True  # parse the explanation (off for documents with attachments)
+    # Repair letters OCR put in numbers ('Tahun 2OO3', 'Pasal lO2', 'ayat l2l'): see
+    # ingest/parse.py fix_ocr_digits. Per document, so that older texts stay as evaluated.
+    ocr_digits: bool = False
 
 
 class Instrument(BaseModel):
@@ -42,7 +45,9 @@ class Instrument(BaseModel):
     number: str | None
     year: int | None = Field(default=None, ge=1945, le=2100)
     title: str = Field(min_length=3)
-    status: Literal["active", "pending"]
+    # active: in the corpus. staged: downloaded and parsed, not yet in the timeline or the
+    # search (while a new law is being added). pending: not downloaded.
+    status: Literal["active", "staged", "pending"]
     parse_scope: str
     urls: dict[str, HttpUrl]
     pdf_url: HttpUrl | None = None  # the body, or the whole document
@@ -62,7 +67,7 @@ class Instrument(BaseModel):
 
     @model_validator(mode="after")
     def check_consistency(self) -> "Instrument":
-        if self.status == "active":
+        if self.status in ("active", "staged"):
             if self.number is None or self.year is None:
                 raise ValueError(f"{self.id}: an active instrument needs a number and a year")
             if not self.urls:

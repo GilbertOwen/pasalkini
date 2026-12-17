@@ -210,6 +210,8 @@ def provision_html(found: dict | None) -> str:
         f"{esc(day_text(found['as_of']))}</div>",
         legal(found["text"]),
     ]
+    if found.get("warning"):
+        parts.insert(0, notice(found["warning"]))
     if found["rulings_read"]:
         parts.append("<h4>Putusan Mahkamah Konstitusi atas bunyi ini</h4>")
         parts.append(items(found["rulings_read"]))
@@ -243,6 +245,8 @@ def history_html(found: dict | None, today: date | None = None) -> str:
     if found is None:
         return notice("Pasal ini tidak ada dalam sumber PasalKini.")
     parts = [f"<h3>{esc(found['label'])}</h3>", history_bar(found["versions"], today)]
+    if found.get("warning"):
+        parts.insert(1, notice(found["warning"]))
     if found["timeline"]:
         parts.append(timeline_html(found["timeline"]))
     return '<div class="pk-article">' + "".join(parts) + "</div>"
@@ -319,6 +323,8 @@ def law_html(found: dict | None) -> str:
     if conditional:
         summary += f", {conditional} berlaku bersyarat"
     parts = [f'<div class="pk-asof">{esc(summary)}.</div>']
+    if found.get("warning"):
+        parts.insert(0, notice(found["warning"]))
     for article in articles:
         parts.append(f"<h4>{esc(article['label'])}{badge(article['status'])}</h4>")
         parts.append(

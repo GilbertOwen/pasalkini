@@ -20,6 +20,7 @@ RULES_PATH = Path(__file__).parent / "rules" / "pesangon.yaml"
 PKWT_COMPENSATION_FROM = date(2021, 2, 2)  # PP 35/2021 Pasal 15-16
 CIPTA_KERJA_FROM = date(2020, 11, 2)  # UU 11/2020 inserted Pasal 61A
 PERPPU_FROM = date(2022, 12, 30)
+UU_27_FROM = date(2026, 10, 28)  # UU 27/2026 Pasal 313
 
 
 class CalculatorError(ValueError):
@@ -41,6 +42,7 @@ class Result:
     service: str  # '5 tahun 3 bulan'
     reason: str = ""  # the dismissal reason the amounts rest on, in plain words, with its article
     reason_label: str = ""  # ... without the article
+    reason_basis: str = ""  # ... and the article alone
     multipliers: dict[str, Decimal] = field(default_factory=dict)  # pesangon and upmk, x the tables
     separation_pay: bool = False  # uang pisah, set by contract or company rules
     lines: list[Line] = field(default_factory=list)
@@ -92,8 +94,8 @@ def regime_on(day: date) -> dict | None:
 def table_articles(day: date) -> list[str]:
     """The articles that set out the severance tables on the date: Pasal 156 of the labor law, in
     whatever wording applied, and the regulation that repeats the tables."""
-    found = [rules()["law_article"]]
     regime = regime_on(day)
+    found = [(regime or {}).get("law_article", rules()["law_article"])]
     if regime and regime.get("tables_basis") not in (None, *found):
         found.append(regime["tables_basis"])
     return found
@@ -141,11 +143,8 @@ def hitung_pesangon(
     if "unsupported" in regime:
         result.unsupported = " ".join(regime["unsupported"].split())
         return result
-    if usaha_mikro_kecil and regime["id"] == "pp-35-2021":
-        result.unsupported = (
-            "Untuk usaha mikro dan usaha kecil, besaran uang pesangon, UPMK, UPH dan uang pisah "
-            "ditentukan berdasarkan kesepakatan (PP 35/2021 Pasal 59)."
-        )
+    if usaha_mikro_kecil and regime.get("micro_small"):
+        result.unsupported = " ".join(regime["micro_small"].split())
         return result
     reasons = regime["reasons"]
     if alasan not in reasons:
@@ -155,13 +154,17 @@ def hitung_pesangon(
     reason = reasons[alasan]
     result.reason = f"{reason['label']} ({reason['basis']})"
     result.reason_label = reason["label"]
+    result.reason_basis = reason["basis"]
+    if "unsupported" in reason:  # a reason the law no longer names (efisiensi in UU 27/2026)
+        result.unsupported = " ".join(reason["unsupported"].split())
+        return result
     result.multipliers = {key: Decimal(str(reason[key])) for key in ("pesangon", "upmk")}
     result.separation_pay = bool(reason.get("uang_pisah"))
     result.variants = [
         f"{other['label']}: uang pesangon {fmt(other['pesangon'])} x, "
         f"UPMK {fmt(other['upmk'])} x ketentuan"
         for code, other in reasons.items()
-        if code != alasan and other["basis"] == reason["basis"]
+        if code != alasan and other["basis"] == reason["basis"] and "unsupported" not in other
     ]
     wage = Decimal(upah_bulanan) if upah_bulanan is not None else None
     table_basis = regime["tables_basis"]
@@ -222,9 +225,10 @@ def hitung_pesangon(
         Line("UPH: ongkos pulang ke tempat diterima bekerja", "jika berlaku", None, table_basis)
     )
     if reason.get("uang_pisah"):
-        result.lines.append(
-            Line("Uang pisah", "diatur dalam PK, PP atau PKB", None, reason["basis"])
-        )
+        formula = "diatur dalam PK, PP atau PKB"
+        if regime.get("separation_minimum"):
+            formula += "; " + " ".join(regime["separation_minimum"].split())
+        result.lines.append(Line("Uang pisah", formula, None, reason["basis"]))
 
     minimum_from = regime.get("minimum_from")
     result.minimum = regime["pesangon_is_minimum"] or bool(
@@ -236,7 +240,7 @@ def hitung_pesangon(
             "jumlah paling sedikit."
         )
     elif result.minimum:
-        result.notes.append("UU 13/2003 Pasal 156 ayat (2): besaran uang pesangon paling sedikit.")
+        result.notes.append(regime["minimum_note"])
     if reason.get("note"):
         result.notes.append(" ".join(reason["note"].split()))
     if regime["id"] == "pp-35-2021" and tanggal_phk >= PERPPU_FROM:
@@ -277,7 +281,8 @@ def hitung_kompensasi_pkwt(
             "PP 35/2021 yang berlaku 2 Februari 2021. Perlu dicek manual."
         )
         return result
-    result.regime = "pp-35-2021"
+    new_law = tanggal_berakhir >= UU_27_FROM
+    result.regime = "uu-27-2026" if new_law else "pp-35-2021"
     if usaha_mikro_kecil:
         result.unsupported = (
             "Untuk usaha mikro dan usaha kecil, besaran uang kompensasi berdasarkan kesepakatan "
@@ -292,14 +297,25 @@ def hitung_kompensasi_pkwt(
         return result
     in_months = Decimal(months) / 12
     amount = rupiah(in_months * Decimal(upah_bulanan)) if upah_bulanan is not None else None
+    basis = "pp-35-2021/pasal-16; pp-35-2021/pasal-15"
     result.lines.append(
         Line(
             "Uang kompensasi PKWT",
             f"{months}/12 x 1 bulan upah",
             amount,
-            "pp-35-2021/pasal-16; pp-35-2021/pasal-15",
+            f"uu-27-2026/pasal-88; {basis}" if new_law else basis,
             in_months,
         )
     )
+    if new_law:
+        # UU 27/2026 Pasal 88 keeps the duty and leaves the amount to a Peraturan Pemerintah,
+        # which has not been issued; Pasal 310 keeps PP 35/2021 as far as it does not conflict.
+        result.notes.append(
+            "Sejak 28 Oktober 2026 kewajiban uang kompensasi diatur UU 27/2026 Pasal 88, yang "
+            "menyerahkan besarannya kepada Peraturan Pemerintah. Selama peraturan itu belum ada, "
+            "hitungan ini memakai PP 35/2021 Pasal 16, yang tetap berlaku sepanjang tidak "
+            "bertentangan dengan UU 27/2026 (Pasal 310). Ini bacaan PasalKini; periksa jika "
+            "peraturan pelaksanaan baru sudah terbit."
+        )
     result.notes.append("Upah = upah pokok dan tunjangan tetap (PP 35/2021 Pasal 16 ayat (2)).")
     return result

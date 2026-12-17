@@ -17,6 +17,7 @@ from datetime import date, timedelta
 
 from pasalkini.corpus import Chunk
 from pasalkini.temporal.corpus import NOTES_HEADING, DatedChunk
+from pasalkini.temporal.model import removal_word, removed_by
 from pasalkini.temporal.query import format_date
 from pasalkini.temporal.rulings import ayat_of, meaning_of, reading, struck, without
 
@@ -219,7 +220,8 @@ def timeline_line(library: Library, run: list[DatedChunk], as_of: date) -> str:
     else:
         span = f"{start} s.d. {format_date(last.valid_to - timedelta(days=1))}"
     if first.status == "repealed":
-        what = f"dihapus oleh {library.instrument(first.source_id, as_of)}"
+        by = f"{removed_by(first.text)} {library.instrument(first.source_id, as_of)}"
+        what = f"{removal_word(first.text)} {by}"
     elif is_original(first):
         what = "bunyi asli"
     else:
@@ -265,9 +267,10 @@ def history_of(library: Library, provision_id: str, as_of: date) -> str | None:
     elif current[0].status == "repealed":
         since = first_deletion(library, current[0], as_of).valid_from
         by = library.instrument(current[0].source_id, as_of)
+        word = removal_word(current[0].text)
         lines.append(
-            f"Pada {day}: sudah dihapus. Dihapus sejak {format_date(since)}; dasarnya sekarang "
-            f"{by} [{current[0].source_id}]."
+            f"Pada {day}: sudah {word}. {word.capitalize()} sejak {format_date(since)}; dasarnya "
+            f"sekarang {by} [{current[0].source_id}]."
         )
     else:
         now = current[0]
@@ -296,12 +299,14 @@ def status_sentence(library: Library, provision_id: str, as_of: date) -> str | N
     now = current[0]
     if now.status == "repealed":
         first = first_deletion(library, now, as_of)
+        word = removal_word(first.text)
         sentence = (
-            f"{name} sudah tidak berlaku pada {day}: pasal ini dihapus sejak "
-            f"{format_date(first.valid_from)} oleh {library.instrument(first.source_id, as_of)}"
+            f"{name} sudah tidak berlaku pada {day}: pasal ini {word} sejak "
+            f"{format_date(first.valid_from)} {removed_by(first.text)} "
+            f"{library.instrument(first.source_id, as_of)}"
         )
         if first.source_id.split("/")[0] != now.source_id.split("/")[0]:
-            sentence += f", dan tetap dihapus dalam {library.instrument(now.source_id, as_of)}"
+            sentence += f", dan tetap {word} dalam {library.instrument(now.source_id, as_of)}"
         return sentence + "."
     how = "berlaku bersyarat" if now.status == "conditional" else "berlaku"
     if is_original(now):
@@ -313,7 +318,7 @@ def status_sentence(library: Library, provision_id: str, as_of: date) -> str | N
     )
     changed = next(v for v in versions if not is_original(v))
     if changed.source_id.split("/")[0] != now.source_id.split("/")[0]:
-        what = "dihapus" if changed.status == "repealed" else "diubah"
+        what = removal_word(changed.text) if changed.status == "repealed" else "diubah"
         sentence += (
             f" Bunyi aslinya pertama kali {what} oleh "
             f"{library.instrument(changed.source_id, as_of)} sejak "

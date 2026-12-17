@@ -256,19 +256,33 @@ instruments:
       Limits outsourcing to named fields of work; follows up MK 168. News reports say it was
       issued and promulgated on 2026-04-30; confirm from the document.
 
-  - id: uu-pelindungan-ketenagakerjaan
+  - id: uu-27-2026
     kind: UU
-    number: null
-    year: null
-    title: Pelindungan Ketenagakerjaan (bill; title may change)
-    status: pending
-    parse_scope: To decide once the promulgated text is available
-    urls: {}
-    approved_on: null
-    promulgated_on: null
-    in_force_on: null
+    number: "27"
+    year: 2026
+    title: Pelindungan Ketenagakerjaan
+    # Active since 2026-12-17. Before that it was staged (parsed, not in the timeline), and
+    # PasalKini declined questions dated from 28 Oktober 2026 (pasalkini/coverage.py).
+    status: active
+    parse_scope: Whole law (BAB I to BAB XXIII, Pasal 1 to 313), including PENJELASAN
+    parse:
+      ocr_digits: true
+    urls:
+      bpk: https://peraturan.bpk.go.id/Details/359755/uu-no-27-tahun-2026-pelindungan-ketenagakerjaan
+      setneg: https://jdih.setneg.go.id/detailperaturan?jns=UU&no=27&thn=2026
+    pdf_url: https://peraturan.bpk.go.id/Download/425330/UU%20Nomor%2027%20Tahun%202026.pdf
+    text_layer: ocr
+    approved_on: 2026-10-06
+    promulgated_on: 2026-10-28
+    in_force_on: 2026-10-28
     dates_verified: false
     notes: >-
-      DPR target for plenary passage: 2026-10-06 (earlier reports said 2026-10-08).
-      MK deadline: 2026-10-31. Rename the id to
-      uu-<number>-<year> once promulgated. Never parse drafts.
+      Read from the BPK PDF on 2026-12-17 (176 pages, OCR text layer): signed and promulgated
+      on 28 Oktober 2026, in force on promulgation (Pasal 313). approved_on is from news
+      reports of the DPR plenary, not from the document, so dates_verified stays false.
+      Pasal 311 revokes UU 13/2003 and UU 6/2023 Bab IV Pasal 80 huruf a and Pasal 81.
+      Pasal 310 keeps the implementing regulations of UU 13/2003 and UU 6/2023 in force
+      "sepanjang tidak bertentangan" with this law. Transitional rules in Pasal 300-309
+      (pending industrial-relations suits stay under the old law; outsourcing has one year
+      to adjust, existing outsourcing agreements run to their end). Replaces UU 13/2003
+      rather than amending it: needs an article lineage map (BACKLOG).

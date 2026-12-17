@@ -178,7 +178,7 @@ def download_all(only: list[str] | None = None, force: bool = False) -> list[Res
     results = []
     try:
         for instrument in manifest.instruments:
-            if instrument.status != "active" or instrument.pdf_url is None:
+            if instrument.status == "pending" or instrument.pdf_url is None:
                 continue
             if only and instrument.id not in only:
                 continue

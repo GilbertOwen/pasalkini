@@ -59,6 +59,7 @@ from pasalkini.answer.verify import (
     ungrounded,
 )
 from pasalkini.corpus import Chunk
+from pasalkini.coverage import Gap, coverage_gap
 from pasalkini.pipelines import PipelineConfig
 from pasalkini.retrieve.dense import DenseIndex
 from pasalkini.retrieve.hybrid import expand_query
@@ -66,6 +67,7 @@ from pasalkini.retrieve.lexical import BM25Index
 from pasalkini.retrieve.search import make_search
 from pasalkini.sources import Topics, load_manifest
 from pasalkini.temporal.corpus import NOTES_HEADING, DatedChunk
+from pasalkini.temporal.model import removal_word
 from pasalkini.temporal.query import format_date
 from pasalkini.tools.pesangon import table_articles
 from pasalkini.trace import RETRIEVER, TOOL, note, span, traced
@@ -186,6 +188,12 @@ OUT_OF_SCOPE_REFERRAL = (
     "instansi yang berwenang untuk urusan itu, advokat, atau Lembaga Bantuan Hukum (LBH)"
 )
 DEFAULT_REFERRAL = "advokat atau Lembaga Bantuan Hukum (LBH)"
+# A date after a law PasalKini does not have yet: the official text, or people who know it.
+GAP_REFERRAL = (
+    "naskah resmi peraturan itu (JDIH BPK atau JDIH Setneg), dinas ketenagakerjaan setempat, "
+    "serikat pekerja, atau Lembaga Bantuan Hukum (LBH)"
+)
+FROM_MANIFEST = object()  # Pipeline(gap=...): read the gap from sources/manifest.yaml
 DISPUTE_REFERRAL = (
     "mediator hubungan industrial di dinas ketenagakerjaan setempat, serikat pekerja, atau "
     "Lembaga Bantuan Hukum (LBH)"
@@ -555,10 +563,57 @@ def changed_since(library: Library, cited: list[DatedChunk], today: date) -> lis
             )
             notes.append(f"- {label(chunk)}: sejak {when} berstatus {status}.")
         elif following.status == "repealed":
-            notes.append(f"- {label(chunk)}: dihapus sejak {when} [{following.source_id}].")
+            word = removal_word(following.text)
+            notes.append(f"- {label(chunk)}: {word} sejak {when} [{following.source_id}].")
         else:
             notes.append(f"- {label(chunk)}: diubah sejak {when} [{following.source_id}].")
     return notes
+
+
+REPLACED_BY = re.compile(r"bertentangan dengan (UU|PP) (\d+)/(\d{4}) Pasal (\d+[A-Z]?)")
+
+
+def replacing_articles(hits: list[Chunk]) -> list[str]:
+    """For each superseded article among the hits ('Pasal 8 tidak berlaku lagi karena
+    bertentangan dengan UU 27/2026 Pasal 82 ayat (2).'), the article it names."""
+    found = []
+    for chunk in hits:
+        if getattr(chunk, "status", None) != "repealed":
+            continue
+        match = REPLACED_BY.search(chunk.text.split("\n", 1)[0])
+        if match:
+            kind, number, year, article = match.groups()
+            found.append(f"{kind.lower()}-{number}-{year}/pasal-{article.lower()}")
+    return found
+
+
+SUPERIOR_WINDOW = 15  # how far down the ranking a law's article may be brought up from
+SUPERIOR_TAKEN = 2  # how many of the law's articles
+
+
+def superior_articles(hits: list[Chunk], top_k: int) -> list[str]:
+    """A regulation that applies only 'sepanjang tidak bertentangan' with a law gives way to
+    that law. When such a regulation is in the context, the law's own best-ranked articles are
+    added ahead of it: UU 27/2026 Pasal 82 ranked 9th for a PKWT question in December 2026,
+    under five PP 35/2021 articles that say 'PKWT' where the law writes the words out."""
+    laws = {
+        condition.split("/")[0]
+        for chunk in hits[:top_k]
+        if getattr(chunk, "status", None) == "conditional"
+        for condition in getattr(chunk, "rulings", ())
+        # Set by an article of a UU with articles of its own (UU 27/2026 Pasal 310): not by a
+        # court ruling (MK 91) or by a Perppu, whose rules live in the articles it amended.
+        if re.fullmatch(r"uu-\d+-\d{4}/pasal-\d+[a-z]?", condition)
+    }
+    found = []
+    for law in sorted(laws):
+        own = [
+            c.provision_id
+            for c in hits[:SUPERIOR_WINDOW]
+            if c.provision_id.startswith(law + "/") and getattr(c, "status", None) != "repealed"
+        ]
+        found += list(dict.fromkeys(own))[:SUPERIOR_TAKEN]
+    return found
 
 
 def enacted_laws() -> dict[str, tuple[str, date]]:
@@ -582,9 +637,12 @@ class Pipeline:
         *,
         chat: Chat = chat_json,
         today: date | None = None,
+        gap: Gap | None | object = FROM_MANIFEST,
     ) -> None:
         self.config = config
         self.library = Library(chunks, enacted_laws())
+        # From this day on, a law that is not in the corpus applies: no answers (coverage.py).
+        self.gap: Gap | None = coverage_gap(load_manifest()) if gap is FROM_MANIFEST else gap
         self.index = index
         self.lexical = lexical
         self.topics = topics
@@ -630,6 +688,13 @@ class Pipeline:
             outcome.referral = OUT_OF_SCOPE_REFERRAL
             outcome.seconds["total"] = round(time.perf_counter() - started, 2)
             return outcome
+        if self.gap is not None and self.gap.covers(u.as_of):
+            # Before the calculator and the search: both would use rules that may be gone.
+            outcome.answer, outcome.abstained = self.gap.answer(u.as_of), True
+            outcome.referral = GAP_REFERRAL
+            note(beyond_corpus=self.gap.starts.isoformat())
+            outcome.seconds["total"] = round(time.perf_counter() - started, 2)
+            return outcome
         asked = u.intent == "hitung"
         if asked or may_calculate(question):
             with span("calculate", TOOL):
@@ -654,8 +719,12 @@ class Pipeline:
             # A question about severance gets the articles that hold the severance tables: the
             # search often ranks the articles on dismissal reasons above them.
             tables = table_articles(u.as_of) if about_severance(question) else []
-            named = list(dict.fromkeys(u.provisions + tables))
             hits = self.search(question, query_vector, u)
+            # A regulation's article that a new law set aside points to the law's article
+            # (PP 35/2021 Pasal 8 → UU 27/2026 Pasal 82): that article is what applies.
+            replaced = replacing_articles(hits[: self.config.top_k])
+            superior = superior_articles(hits, self.config.top_k)
+            named = list(dict.fromkeys(u.provisions + tables + replaced + superior))
             if u.intent == "riwayat":
                 # What changed can only be read from an article that changed. Asked in
                 # everyday words, the search fills the context with a regulation's articles

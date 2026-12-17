@@ -117,6 +117,17 @@ def test_mk_168_point_numbers_match_the_parsed_perppu():
     assert cited >= 20
 
 
-def test_unamended_article_has_one_version(versions):
+def test_unamended_article_has_one_version_until_the_law_is_revoked(versions):
     mine = [v for v in versions if v.provision_id == "uu-13-2003/pasal-1"]
-    assert len(mine) == 1 and mine[0].valid_to is None
+    assert [(v.valid_from, v.valid_to, v.status) for v in mine] == [
+        (date(2003, 3, 25), date(2026, 10, 28), "in_force"),
+        (date(2026, 10, 28), None, "repealed"),  # UU 27/2026 Pasal 311
+    ]
+
+
+def test_uu_27_2026_is_in_force_from_28_oktober_2026(versions):
+    pasal_1 = [v for v in versions if v.provision_id == "uu-27-2026/pasal-1"]
+    assert [(v.valid_from, v.valid_to, v.status) for v in pasal_1] == [
+        (date(2026, 10, 28), None, "in_force")
+    ]
+    assert on(versions, "uu-13-2003/pasal-59", "2026-10-28").text == "Pasal 59 dicabut."
