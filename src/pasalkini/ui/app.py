@@ -1,10 +1,10 @@
 """The four screens (Gradio), mounted at /ui by the API.
 
-Tanya           a question and an optional date → the checked answer and its sources; a cited
-                article opens in full, as it stood on that date
-Riwayat Pasal   one article's timeline and versions, and the word-level changes between any two
-Konsolidasi     a law as it stood on a date
-Kalkulator      severance and PKWT compensation, by rule
+Tanya       a question and an optional date → the checked answer and its sources; a cited
+            article opens in full, as it stood on that date
+Perubahan   one article's timeline and versions, and the word-level changes between any two
+Aturan      a law as it stood on a date
+Pesangon    severance and PKWT compensation, by rule
 
 Every screen calls pasalkini.service.Service in-process; nothing here reads data or talks to the
 model itself. What is shown is built in pasalkini.ui.render.
@@ -21,6 +21,7 @@ from fastapi import FastAPI
 from pasalkini.service import MAX_TURNS, Service, turn_of
 from pasalkini.temporal.query import format_date
 from pasalkini.tools.pesangon import CalculatorError
+from pasalkini.ui.plain import OTHER_TITLES
 from pasalkini.ui.render import (
     answer_html,
     calculation_html,
@@ -38,29 +39,35 @@ from pasalkini.ui.render import (
 PATH = "/ui"
 HEADER = """<header class="pk-head">
 <h1>PasalKini</h1>
-<p>Hukum ketenagakerjaan Indonesia, menurut bunyi yang berlaku pada tanggal yang Anda tanyakan.</p>
+<p>Tanya soal hak dan kewajiban di tempat kerja, dengan kata-kata Anda sendiri. Jawabannya
+menurut aturan ketenagakerjaan yang berlaku pada tanggal kejadian.</p>
 </header>"""
 BANNER = """<div class="pk-banner">
-<p><strong>Informasi hukum, bukan nasihat hukum.</strong> Jawaban disusun oleh AI yang berjalan di
-komputer ini, dari teks peraturan resmi, dan dapat keliru: selalu periksa kutipan sumbernya.</p>
+<p><strong>Ini informasi hukum, bukan nasihat hukum.</strong> Jawaban dibuat oleh AI yang berjalan
+di komputer ini, dari teks peraturan resmi, dan bisa keliru: cocokkan dengan bunyi pasal yang
+dikutip di bawah jawaban.</p>
 <details><summary>Selengkapnya</summary>
-<p>PasalKini menjawab menurut bunyi peraturan yang berlaku pada tanggal yang Anda tanyakan, bukan
-menurut bunyi yang paling mirip dengan pertanyaan. Untuk perselisihan atau tenggat waktu, hubungi
-Dinas Ketenagakerjaan, serikat pekerja, atau Lembaga Bantuan Hukum (LBH).</p>
+<p>Aturan ketenagakerjaan sudah beberapa kali berubah. PasalKini mencari aturan yang berlaku pada
+tanggal kejadian Anda, bukan sekadar aturan yang kalimatnya paling mirip dengan pertanyaan. Untuk
+masalah dengan pemberi kerja atau tenggat waktu, hubungi dinas ketenagakerjaan setempat, serikat
+pekerja, atau Lembaga Bantuan Hukum (LBH).</p>
 <p>Pertanyaan dicatat di komputer ini tanpa data pribadi selama 30 hari, lalu dihapus. Jangan
 menuliskan nama lengkap, NIK atau nomor telepon.</p>
 </details>
 </div>"""
+# Everyday words, about today, no article numbers: what someone with no legal background asks.
+# The last one shows that the answer depends on the date. Each was tried in the app.
 EXAMPLES = [
-    ["Kalau saya bekerja 5 hari dalam seminggu, berapa hari istirahat mingguan?", "2019-06-01"],
-    ["Berapa jam maksimal lembur dalam sehari?", "2019-06-01"],
-    ["Berapa jam maksimal lembur dalam sehari?", "2021-06-01"],
-    ["Apakah Pasal 64 UU 13/2003 masih berlaku?", None],
+    ["Saya karyawan kontrak. Berapa lama kontrak kerja boleh dibuat dan diperpanjang?", None],
+    ["Berapa jam paling lama saya boleh disuruh lembur dalam sehari?", None],
+    ["Bolehkah perusahaan menahan ijazah saya?", None],
+    ["Perusahaan tempat saya bekerja pailit. Berapa kali uang pesangon yang harus dibayar?", None],
     [
-        "Saya di-PHK bulan Maret 2024 karena perusahaan efisiensi untuk mencegah kerugian, "
-        "setelah 6 tahun bekerja dengan upah Rp5.000.000. Berapa pesangon saya?",
+        "Saya di-PHK karena perusahaan tutup permanen, setelah 5 tahun bekerja dengan gaji "
+        "Rp6.000.000. Berapa pesangon saya?",
         None,
     ],
+    ["Berapa jam maksimal lembur dalam sehari?", "2019-06-01"],
 ]
 
 # Colours carry meaning: ink and paper; one blue for what can be acted on; green, amber and
@@ -189,7 +196,22 @@ CSS = """
   color: var(--body-text-color-subdued); }
 .pk-later blockquote { border-left: 3px dashed var(--pk-blue); }
 .pk-nearest blockquote { border-left-color: var(--border-color-primary); }
+/* Phones: all four tabs in one row instead of two behind "More tabs". */
+/* Gradio measures the tabs on a hidden copy of the buttons, so both rows get the same padding. */
+/* Gradio puts ".gradio-container .contain" before every rule here, so the page's own padding
+   (outside .contain) cannot be changed from this sheet. */
+@media (max-width: 520px) {
+  .tab-wrapper .tab-container button { padding-left: 9px !important;
+    padding-right: 9px !important; }
+}
 .pk-source { font-weight: 600; }
+.pk-valid { display: block; font-size: 0.85em; color: var(--body-text-color-subdued); }
+.pk-glossary { margin-top: 18px; border-left: 3px solid var(--pk-blue); padding: 0 0 0 14px; }
+.pk-glossary h4 { margin-top: 0 !important; }
+.pk-glossary dl { margin: 4px 0; }
+.pk-glossary dt { font-weight: 600; margin-top: 6px; }
+.pk-glossary dd { margin: 0; }
+.pk-basis { font-size: 0.85em; color: var(--body-text-color-subdued); }
 .pk-id { font-size: 0.8em; color: var(--body-text-color-subdued); background: none;
   padding: 0; margin-left: 4px; }
 .pk-meta { font-size: 0.85em; color: var(--body-text-color-subdued); margin: 4px 0; }
@@ -203,6 +225,10 @@ CSS = """
 .pk-table th, .pk-table td { border-bottom: 1px solid var(--border-color-primary);
   padding: 6px 10px; text-align: left; vertical-align: top; }
 .pk-amount { text-align: right !important; white-space: nowrap; }
+/* contain: the table's width never widens the page (on a phone it did, to 476 px); it wraps or
+   scrolls inside its box instead. */
+.pk-table-wrap { overflow-x: auto; max-width: 100%; contain: inline-size; }
+.pk-table td { overflow-wrap: anywhere; }
 .pk-answer { background: var(--background-fill-primary);
   border: 1px solid var(--border-color-primary);
   border-radius: 4px; padding: 18px 22px 12px; margin-top: 4px; }
@@ -249,6 +275,9 @@ CSS = """
 .pk-badge.pk-repealed { background: none; border-color: var(--pk-brick); color: var(--pk-brick); }
 @media (max-width: 640px) { .pk-periods li { grid-template-columns: 1fr; }
   .pk-answer { padding: 14px 14px 10px; } }
+/* Dropdowns: Gradio lays the arrow over the end of the text; keep the text clear of it and end
+   a name that does not fit with "…" (on a phone, law names and version labels are long). */
+input[role="combobox"] { padding-right: 26px !important; text-overflow: ellipsis; }
 .pk-actions { justify-content: flex-end; }
 .pk-actions > button { flex-grow: 0 !important; }
 .pk-intro { color: var(--body-text-color-subdued); margin: 2px 0 4px; max-width: 68ch; }
@@ -259,6 +288,18 @@ CSS = """
   border-top: none !important; background: none !important; }
 .pk-table, .pk-table tr { border: none !important; }
 .pk-answer .pk-table { display: block; overflow-x: auto; }
+/* Phones: four columns do not fit, so each row becomes a short list: what is received in bold,
+   then each value under its heading (the td's data-label). */
+@media (max-width: 640px) {
+  .pk-answer .pk-table, .pk-table tbody, .pk-table tr, .pk-table td { display: block; }
+  .pk-table thead { display: none; }
+  .pk-table tr { padding: 8px 0; border-bottom: 1px solid var(--border-color-primary) !important; }
+  .pk-table td { border-bottom: none !important; padding: 2px 0; overflow-wrap: break-word; }
+  .pk-table td.pk-what { font-weight: 600; }
+  .pk-table td[data-label]::before { content: attr(data-label); display: block;
+    font-size: 0.82em; color: var(--body-text-color-subdued); }
+  .pk-table .pk-amount { text-align: left !important; }
+}
 .pk-foot, .pk-foot p { font-size: 0.85em !important; color: var(--body-text-color-subdued);
   margin: 24px 0 8px; }
 @media (max-width: 640px) { .pk-date { font-size: 1.25em; } .pk-head h1 { font-size: 1.6em; } }
@@ -298,8 +339,32 @@ def chips(payload: dict) -> list[tuple[str, str]]:
 
 def build(service: Service) -> gr.Blocks:
     laws = service.instruments()
-    law_choices = [(f"{law['name']} ({law['articles']} pasal)", law["id"]) for law in laws]
-    first_law = laws[0]["id"] if laws else None
+
+    def gone(law: dict) -> bool:
+        """No article of the law is in force today."""
+        found = service.law(law["id"], service.today())
+        return found is not None and not found["articles"]
+
+    # Laws in the manifest are held whole. The others (UU 18/2017, UU 24/2011, UU 40/2004) are
+    # here only for the articles Cipta Kerja changed: those ending says nothing about the law.
+    whole = {i.id for i in service.manifest.instruments}
+
+    def law_choice(law: dict) -> str:
+        """'UU 27/2026: Pelindungan Ketenagakerjaan', and for a law held whole with no article
+        in force today, that it no longer applies: 'UU 13/2003: Ketenagakerjaan (sudah tidak
+        berlaku)'. Short enough to stay readable in the dropdown on a phone."""
+        title = law["title"] or OTHER_TITLES.get(law["id"])
+        named = f"{law['name']}: {title}" if title else law["name"]
+        return f"{named} (sudah tidak berlaku)" if law["id"] in whole and gone(law) else named
+
+    law_choices = [(law_choice(law), law["id"]) for law in laws]
+    # Opened first: the newest law (UU, not a regulation) held whole and still in force today,
+    # which is the one most people mean; otherwise the first in the list.
+    in_force = [
+        law for law in laws if law["id"] in whole and law["id"].startswith("uu-") and not gone(law)
+    ]
+    newest = max(in_force, key=lambda law: law["in_force_on"] or "", default=None)
+    first_law = newest["id"] if newest else laws[0]["id"] if laws else None
 
     def article_choices(instrument_id: str | None) -> list[tuple[str, str]]:
         if not instrument_id:
@@ -338,7 +403,7 @@ def build(service: Service) -> gr.Blocks:
         provision_id, _, day = choice.rpartition("@")
         return provision_html(service.provision(provision_id, date.fromisoformat(day)))
 
-    # --- Riwayat Pasal ---
+    # --- Perubahan (article history) ---
 
     def show_history(provision_id: str | None):
         found = service.history(provision_id) if provision_id else None
@@ -350,8 +415,10 @@ def build(service: Service) -> gr.Blocks:
         choices = [(version_label(n, v), n - 1) for n, v in enumerate(versions, start=1)]
         # Compare the latest wording with the first one that reads differently, usually the
         # original: a re-enactment in between often differs only by scanning errors. A deletion
-        # has no wording to compare with.
-        last = len(versions) - 1
+        # or revocation has no wording to compare with ("Pasal 59 dicabut."), so the latest
+        # wording is the last one that is not removed.
+        worded = [n for n, v in enumerate(versions) if v["status"] != "repealed"]
+        last = worded[-1] if worded else len(versions) - 1
         earlier = [
             n
             for n in range(last)
@@ -375,7 +442,7 @@ def build(service: Service) -> gr.Blocks:
             return notice("Kedua versi berbunyi sama.")
         return diff_html(versions[old]["text"], versions[new]["text"])
 
-    # --- Konsolidasi ---
+    # --- Aturan (a law on a date) ---
 
     def show_law(instrument_id: str | None, day: object, only: str) -> str:
         if not instrument_id:
@@ -383,7 +450,7 @@ def build(service: Service) -> gr.Blocks:
         numbers = [n for n in (only or "").replace(";", ",").split(",") if n.strip()]
         return law_html(service.law(instrument_id, day_of(day) or service.today(), numbers))
 
-    # --- Kalkulator ---
+    # --- Pesangon (calculator) ---
 
     def reason_choices(day: object):
         reasons = service.reasons(day_of(day) or service.today())
@@ -440,15 +507,15 @@ def build(service: Service) -> gr.Blocks:
             )
             article = gr.HTML()
             question = gr.Textbox(
-                label="Pertanyaan",
-                placeholder="Misalnya: Berapa jam maksimal lembur dalam sehari? Lalu lanjutkan: "
-                "“kalau tahun 2022?”",
+                label="Pertanyaan Anda",
+                placeholder="Tulis dengan kata-kata sendiri. Misalnya: Saya karyawan kontrak, "
+                "berapa lama kontrak boleh diperpanjang?",
                 lines=3,
             )
             # The date is what the answer depends on, so it reads as the rest of the question.
             with gr.Row(elem_classes="pk-when"):
                 asked_day = gr.DateTime(
-                    label="Menurut hukum yang berlaku pada",
+                    label="Kapan kejadiannya? (kosongkan jika tentang hari ini)",
                     include_time=False,
                     type="string",
                     scale=3,
@@ -464,15 +531,16 @@ def build(service: Service) -> gr.Blocks:
                 else ""
             )
             gr.HTML(
-                f'<p class="pk-hint">Kosongkan tanggal untuk hari ini.{limit} Tanggal yang '
-                "ditulis di dalam pertanyaan (misalnya “Maret 2019”) didahulukan. Pertanyaan "
-                "lanjutan dibaca bersama percakapan di atas; percakapan hanya disimpan di tab "
-                "ini.</p>"
+                '<p class="pk-hint">Aturan bisa berbeda menurut tanggal, jadi isi tanggal '
+                f"kejadiannya, misalnya tanggal Anda di-PHK.{limit} Jika Anda menulis tanggal di "
+                "dalam pertanyaan (misalnya “Maret 2019”), tanggal itu yang dipakai. Anda bisa "
+                "bertanya lanjutan, misalnya “kalau tahun 2022?”; percakapan hanya disimpan di "
+                "tab ini.</p>"
             )
             with gr.Row(elem_classes="pk-actions"):
                 restart = gr.Button("Percakapan baru", size="sm", min_width=140)
             with gr.Column(elem_classes="pk-examples"):
-                gr.HTML('<p class="pk-examples-title">Coba salah satu pertanyaan ini:</p>')
+                gr.HTML('<p class="pk-examples-title">Contoh pertanyaan (klik untuk memakai):</p>')
                 for text, day in EXAMPLES:
                     shown = f"{text} ({format_date(date.fromisoformat(day))})" if day else text
                     example = gr.Button(shown, size="sm", elem_classes="pk-example")
@@ -485,17 +553,27 @@ def build(service: Service) -> gr.Blocks:
                 new_conversation, None, [history, earlier, status, answer, cited, article, question]
             )
 
-        with gr.Tab("Riwayat Pasal"):
+        # Short tab names: all four fit on a phone screen; each tab says what it is for.
+        with gr.Tab("Perubahan"):
+            gr.HTML(
+                '<p class="pk-intro">Lihat bagaimana satu pasal berubah dari waktu ke waktu: '
+                "kapan mulai berlaku, kapan diubah atau dicabut, dan kata apa saja yang berubah. "
+                "Pilih peraturannya, lalu nomor pasalnya.</p>"
+            )
             with gr.Row():
                 history_law = gr.Dropdown(law_choices, value=first_law, label="Peraturan")
                 history_article = gr.Dropdown(
-                    article_choices(first_law), value=None, label="Pasal", filterable=True
+                    article_choices(first_law),
+                    value=None,
+                    label="Nomor pasal",
+                    info="Ketik nomornya untuk mencari, misalnya 59.",
+                    filterable=True,
                 )
             timeline = gr.HTML()
-            gr.HTML('<h4 class="pk-subhead">Bandingkan dua versi</h4>')
+            gr.HTML('<h4 class="pk-subhead">Bandingkan bunyi lama dan bunyi baru</h4>')
             with gr.Row():
-                old_version = gr.Dropdown([], label="Versi lama", type="value")
-                new_version = gr.Dropdown([], label="Versi baru", type="value")
+                old_version = gr.Dropdown([], label="Bunyi lama", type="value")
+                new_version = gr.Dropdown([], label="Bunyi baru", type="value")
             changes = gr.HTML()
             all_versions = gr.HTML()
             history_law.change(
@@ -512,27 +590,47 @@ def build(service: Service) -> gr.Blocks:
             old_version.input(compare, versions_picked, changes)
             new_version.input(compare, versions_picked, changes)
 
-        with gr.Tab("Konsolidasi"):
+        with gr.Tab("Aturan"):
+            gr.HTML(
+                '<p class="pk-intro">Baca isi sebuah peraturan seperti yang berlaku pada tanggal '
+                "tertentu, pasal demi pasal. Isi nomor pasal jika hanya ingin melihat pasal "
+                "itu.</p>"
+            )
             with gr.Row():
                 law = gr.Dropdown(law_choices, value=first_law, label="Peraturan", scale=2)
                 law_day = gr.DateTime(
-                    value=today, label="Tanggal", include_time=False, type="string", scale=1
+                    value=today,
+                    label="Menurut bunyinya pada tanggal",
+                    include_time=False,
+                    type="string",
+                    scale=1,
                 )
                 only = gr.Textbox(
-                    label="Hanya pasal (opsional)", placeholder="Misalnya: 59, 61A", scale=1
+                    label="Nomor pasal (boleh dikosongkan)",
+                    placeholder="Misalnya: 59, 61A",
+                    scale=1,
                 )
             with gr.Row(elem_classes="pk-actions"):
                 law_button = gr.Button("Tampilkan", variant="primary", min_width=140)
             law_text = gr.HTML()
             law_button.click(show_law, [law, law_day, only], law_text)
 
-        with gr.Tab("Kalkulator Pesangon"):
+        with gr.Tab("Pesangon"):
             gr.HTML(
-                '<p class="pk-intro">Dihitung oleh program dari aturan yang berlaku pada tanggal '
-                "PHK, bukan oleh AI. Kosongkan upah atau tanggal mulai bekerja jika tidak "
-                "diketahui: hasilnya lalu berupa pengali atau bulan upah.</p>"
+                '<p class="pk-intro">Hitung uang pesangon saat di-PHK, atau uang kompensasi saat '
+                "kontrak kerja berakhir. Dihitung oleh program dari aturan yang berlaku pada "
+                "tanggalnya, bukan oleh AI. Jika upah atau tanggal mulai bekerja tidak Anda "
+                "ketahui, kosongkan saja: hasilnya lalu berupa berapa kali upah sebulan.</p>"
             )
-            with gr.Tab("Pesangon saat PHK"):
+            wage_help = (
+                "Gaji pokok ditambah tunjangan yang dibayar tetap setiap bulan (bukan lembur atau "
+                "bonus)."
+            )
+            micro_help = (
+                "Untuk usaha mikro dan usaha kecil, besarnya ditentukan lewat kesepakatan, jadi "
+                "tidak dihitung di sini. Jika ragu, biarkan tidak dicentang."
+            )
+            with gr.Tab("Saat di-PHK"):
                 with gr.Row():
                     end = gr.DateTime(
                         value=today, label="Tanggal PHK", include_time=False, type="string"
@@ -541,24 +639,27 @@ def build(service: Service) -> gr.Blocks:
                         label="Tanggal mulai bekerja", include_time=False, type="string"
                     )
                     wage = gr.Number(
-                        label="Upah sebulan (Rp)",
-                        info="Upah pokok dan tunjangan tetap.",
-                        precision=0,
-                        minimum=0,
+                        label="Upah sebulan (Rp)", info=wage_help, precision=0, minimum=0
                     )
                 initial = service.reasons(service.today())
                 reason = gr.Dropdown(
                     [(text, code) for code, text in initial.items()],
                     value=None,
                     label="Alasan PHK",
-                    info="Pilihan mengikuti aturan yang berlaku pada tanggal PHK.",
+                    info="Pilih yang paling sesuai dengan keadaan Anda. Pilihannya mengikuti "
+                    "aturan yang berlaku pada tanggal PHK.",
                 )
                 with gr.Row():
                     leave = gr.Number(
-                        value=0, label="Sisa cuti tahunan (hari)", precision=0, minimum=0
+                        value=0,
+                        label="Sisa cuti tahunan yang belum diambil (hari)",
+                        precision=0,
+                        minimum=0,
                     )
-                    days = gr.Radio([5, 6], value=5, label="Hari kerja per minggu")
-                    micro = gr.Checkbox(label="Usaha mikro atau usaha kecil")
+                    days = gr.Radio([5, 6], value=5, label="Hari kerja dalam seminggu")
+                    micro = gr.Checkbox(
+                        label="Tempat kerja saya usaha mikro atau usaha kecil", info=micro_help
+                    )
                 with gr.Row(elem_classes="pk-actions"):
                     severance_button = gr.Button("Hitung", variant="primary", min_width=140)
                 severance_result = gr.HTML()
@@ -566,7 +667,11 @@ def build(service: Service) -> gr.Blocks:
                 severance_button.click(
                     severance, [end, start, wage, reason, leave, days, micro], severance_result
                 )
-            with gr.Tab("Kompensasi saat PKWT berakhir"):
+            with gr.Tab("Saat kontrak kerja berakhir"):
+                gr.HTML(
+                    '<p class="pk-intro">Untuk karyawan kontrak (PKWT): uang kompensasi yang wajib '
+                    "diberikan saat kontrak berakhir.</p>"
+                )
                 with gr.Row():
                     contract_start = gr.DateTime(
                         label="Tanggal mulai kontrak", include_time=False, type="string"
@@ -577,8 +682,12 @@ def build(service: Service) -> gr.Blocks:
                         include_time=False,
                         type="string",
                     )
-                    contract_wage = gr.Number(label="Upah sebulan (Rp)", precision=0, minimum=0)
-                    contract_micro = gr.Checkbox(label="Usaha mikro atau usaha kecil")
+                    contract_wage = gr.Number(
+                        label="Upah sebulan (Rp)", info=wage_help, precision=0, minimum=0
+                    )
+                    contract_micro = gr.Checkbox(
+                        label="Tempat kerja saya usaha mikro atau usaha kecil", info=micro_help
+                    )
                 with gr.Row(elem_classes="pk-actions"):
                     compensation_button = gr.Button("Hitung", variant="primary", min_width=140)
                 compensation_result = gr.HTML()
@@ -600,8 +709,8 @@ def build(service: Service) -> gr.Blocks:
             value=f"Sumber: {documents} peraturan dan putusan Mahkamah Konstitusi dari situs resmi "
             f"pemerintah; perubahan terakhir yang tercatat berlaku sejak "
             f"{format_date(service.law_as_of(service.today()) or service.today())}. {missing}"
-            "Teks berasal dari PDF resmi dan dapat memuat salah baca (OCR): untuk keperluan "
-            "resmi, pakai naskah resminya. API: [/docs](/docs).",
+            "Teks diambil dari PDF resmi hasil pindaian dan bisa memuat salah baca: untuk "
+            "keperluan resmi, pakai naskah resminya. API: [/docs](/docs).",
         )
     return blocks
 

@@ -7,16 +7,26 @@ question, the model or a document is escaped.
 
 import html
 import re
-from datetime import date
+from datetime import date, timedelta
 
 from pasalkini.answer.context import instrument_label
 from pasalkini.answer.pipeline import EARLIER_HEADING
+from pasalkini.temporal.model import removal_word
 from pasalkini.temporal.query import diff_segments, format_date
+from pasalkini.ui.plain import short_names, source_name, terms_in
 
 DISCLAIMER = (
-    "Informasi hukum, bukan nasihat hukum. Jawaban disusun dengan bantuan AI dari teks peraturan "
-    "dan dapat keliru: periksa kutipan sumbernya."
+    "Ini informasi hukum, bukan nasihat hukum. Jawaban dibuat dengan bantuan AI dan bisa keliru: "
+    "cocokkan dengan bunyi pasal yang dikutip."
 )
+# An answer's status words as the title of a version writes them, in plain words.
+STATUS_IN_TITLE = re.compile(r"; (bersyarat|dihapus|dicabut|tidak berlaku lagi)\)$")
+STATUS_PLAIN = {
+    "bersyarat": "berlaku dengan syarat",
+    "dihapus": "sudah dihapus",
+    "dicabut": "sudah dicabut",
+    "tidak berlaku lagi": "tidak berlaku lagi",
+}
 INTENT_WORDS = {
     "explain": "penjelasan aturan",
     "status": "status pasal",
@@ -46,9 +56,12 @@ def notice(text: str) -> str:
     return f'<div class="pk-notice">{esc(text)}</div>'
 
 
-def badge(status: str) -> str:
-    """An article's status, in its colour. Nothing for an article simply in force."""
+def badge(status: str, text: str = "") -> str:
+    """An article's status, in its colour. Nothing for an article simply in force. A removed
+    article says how: deleted, revoked with its law, or set aside by a newer law."""
     word = STATUS_BADGES.get(status)
+    if status == "repealed" and text:
+        word = removal_word(text)
     return f' <span class="pk-badge pk-{esc(status)}">{esc(word)}</span>' if word else ""
 
 
@@ -62,7 +75,8 @@ def timeline_html(text: str) -> str:
     for chunk in text.strip().split("\n\n"):
         rows, closing = [], []
         for line in chunk.splitlines():
-            ids = " ".join(source_code(found) for found in ID_IN_TEXT.findall(line))
+            # The source IDs are for checking; on the screen the period and the law say it.
+            ids = ""
             plain = ID_IN_TEXT.sub("", line)
             if plain.startswith("- "):
                 when, _, what = plain[2:].partition(": ")
@@ -102,8 +116,8 @@ def passages(title: str, found: list[dict], role: str = "source") -> str:
         return ""
     heading = f"<h4>{esc(title)}</h4>" if title else ""
     rows = "".join(
-        f'<li><span class="pk-source">{esc(p["title"])}</span> '
-        f'<code class="pk-id">{esc(p["source_id"])}</code>'
+        f'<li><span class="pk-source">{esc(source_name(p["provision_id"], p["source_id"]))}</span>'
+        f'<span class="pk-valid">{esc(validity_plain(p))}</span>'
         f"<blockquote>{esc(p['quote'])}</blockquote></li>"
         for p in found
     )
@@ -111,6 +125,33 @@ def passages(title: str, found: list[dict], role: str = "source") -> str:
         f'<section class="pk-group pk-{role}">{heading}'
         f'<ul class="pk-passages">{rows}</ul></section>'
     )
+
+
+def validity_plain(passage: dict) -> str:
+    """'berlaku sejak 28 Oktober 2026', 'berlaku 2 Februari 2021 s.d. 27 Oktober 2026', with the
+    status in plain words when it is not simply in force."""
+    start = day_text(passage["valid_from"])
+    if passage.get("valid_to"):
+        end = date.fromisoformat(passage["valid_to"]) - timedelta(days=1)
+        text = f"berlaku {start} s.d. {format_date(end)}"
+    else:
+        text = f"berlaku sejak {start}"
+    status = STATUS_IN_TITLE.search(passage.get("title", ""))
+    return f"{text}; {STATUS_PLAIN[status.group(1)]}" if status else text
+
+
+def glossary_html(*texts: str) -> str:
+    """The legal words in the answer and its sources, explained in plain words."""
+    found = terms_in(*texts)
+    if not found:
+        return ""
+    rows = "".join(
+        f"<dt>{esc(t.term)}</dt><dd>{esc(t.plain)}"
+        + (f' <span class="pk-basis">(lihat {esc(t.basis)})</span>' if t.basis else "")
+        + "</dd>"
+        for t in found
+    )
+    return f'<section class="pk-glossary"><h4>Arti istilah</h4><dl>{rows}</dl></section>'
 
 
 def answer_html(payload: dict) -> str:
@@ -126,34 +167,59 @@ def answer_html(payload: dict) -> str:
             f' <span class="pk-asof-source">({esc(source)}</span></div>'
         )
     if payload.get("asked_as"):
-        parts.append(f'<p class="pk-asked">Dibaca sebagai: “{esc(payload["asked_as"])}”</p>')
+        parts.append(
+            f'<p class="pk-asked">Pertanyaan Anda dibaca sebagai: “{esc(payload["asked_as"])}”</p>'
+        )
     parts.append(f'<div class="pk-said">{esc(payload["answer"])}</div>')
+    parts.append(passages("Dasar hukum", payload["citations"]))
     if payload["calculation"]:
-        parts.append("<h4>Hitungan (oleh program)</h4>" + record(payload["calculation"]["text"]))
-    parts.append(passages("Sumber", payload["citations"]))
-    parts.append(passages("Kutipan terdekat yang ditemukan", payload["nearest"], "nearest"))
-    parts.append(passages("Aturan yang berlaku kemudian", payload["later"], "later"))
+        # The answer's first sentence already states the result; the working is for checking.
+        parts.append(
+            folded(
+                "Cara menghitung (dibuat program, bukan AI)",
+                record(payload["calculation"]["text"]),
+            )
+        )
+    parts.append(
+        passages(
+            "Pasal terdekat yang ditemukan (tidak menjawab langsung)", payload["nearest"], "nearest"
+        )
+    )
+    parts.append(
+        passages("Aturan yang baru berlaku sesudah tanggal itu", payload["later"], "later")
+    )
     if payload["changed_since"]:
         parts.append(
-            '<section class="pk-changed"><h4>Perubahan sesudah tanggal itu</h4>'
+            '<section class="pk-changed"><h4>Aturan ini berubah sesudah tanggal itu</h4>'
             + items(payload["changed_since"])
             + "</section>"
         )
-    if payload["timeline"]:
-        parts.append(folded("Riwayat pasal (oleh program)", timeline_html(payload["timeline"])))
-    if payload["earlier"]:
-        parts.append(folded(EARLIER_HEADING, passages("", payload["earlier"], "earlier")))
-    if payload["caveats"]:
-        parts.append("<h4>Catatan</h4>" + items(payload["caveats"]))
     if payload["referral"]:
         also = "" if payload["abstained"] else "juga "
         parts.append(
             f'<p class="pk-referral">Sebaiknya tanyakan {also}ke: {esc(payload["referral"])}</p>'
         )
+    quoted = [p["quote"] for p in payload["citations"] + payload["nearest"]]
+    named = [source_name(p["provision_id"], p["source_id"]) for p in payload["citations"]]
+    parts.append(glossary_html(payload["answer"], *named, *quoted, payload["referral"] or ""))
+    if payload["timeline"]:
+        parts.append(folded("Riwayat perubahan pasal ini", timeline_html(payload["timeline"])))
+    if payload["earlier"]:
+        parts.append(folded(EARLIER_HEADING, passages("", payload["earlier"], "earlier")))
+    if payload["caveats"]:
+        parts.append(folded("Catatan tentang aturan ini", items(payload["caveats"])))
+    parts.append(folded("Detail untuk pengecekan", details_html(payload)))
+    parts.append(f'<footer class="pk-small"><p>{esc(DISCLAIMER)}</p></footer>')
+    return '<div class="pk-answer">' + "".join(parts) + "</div>"
+
+
+def details_html(payload: dict) -> str:
+    """What someone checking the answer needs and a reader does not: how sure the program is,
+    how it read the question, which model wrote it, and the IDs of the sources."""
     facts = [f"Jenis pertanyaan: {INTENT_WORDS.get(payload['intent'], payload['intent'])}."]
     if not payload["abstained"]:
         confidence = CONFIDENCE_WORDS.get(payload["confidence"], payload["confidence"])
-        facts.insert(0, f"Keyakinan: {confidence}.")
+        facts.insert(0, f"Keyakinan program: {confidence}.")
     if payload["cached"]:
         facts.append("Jawaban yang sama sudah pernah diberikan (dari simpanan).")
     else:
@@ -161,10 +227,11 @@ def answer_html(payload: dict) -> str:
         facts.append(f"Dijawab dalam {seconds} detik.")
     if payload.get("answered_by"):
         facts.append(f"Ditulis oleh model {payload['answered_by']}.")
-    parts.append(
-        f'<footer class="pk-small"><p>{esc(" ".join(facts))}</p><p>{esc(DISCLAIMER)}</p></footer>'
+    ids = [p["source_id"] for p in payload["citations"] + payload["nearest"] + payload["later"]]
+    codes = " ".join(source_code(i) for i in dict.fromkeys(ids))
+    return f'<p class="pk-meta">{esc(" ".join(facts))}</p>' + (
+        f'<p class="pk-meta">Kode sumber: {codes}</p>' if codes else ""
     )
-    return '<div class="pk-answer">' + "".join(parts) + "</div>"
 
 
 def question_html(typed: str) -> str:
@@ -185,7 +252,11 @@ def conversation_html(entries: list[dict]) -> str:
         turns.append(
             '<div class="pk-turn">'
             + question_html(entry["typed"])
-            + (f'<p class="pk-asked">Dibaca sebagai: “{esc(asked)}”</p>' if asked else "")
+            + (
+                f'<p class="pk-asked">Pertanyaan Anda dibaca sebagai: “{esc(asked)}”</p>'
+                if asked
+                else ""
+            )
             + (f'<p class="pk-turn-date">Menurut hukum pada {esc(day)}</p>' if day else "")
             + f'<div class="pk-turn-said">{esc(payload["answer"])}</div></div>'
         )
@@ -203,21 +274,22 @@ def provision_html(found: dict | None) -> str:
         return notice("Pasal ini tidak ada dalam sumber PasalKini.")
     if not found["exists_on_date"]:
         return notice(found["message"])
+    named = source_name(found["provision_id"], found["source_id"])
     parts = [
-        f"<h4>{esc(found['title'])}{badge(found['status'])}</h4>",
-        f'<div class="pk-meta">Bunyi dari {esc(found["published_in"])} '
-        f'<code class="pk-id">{esc(found["source_id"])}</code>, menurut keadaan pada '
-        f"{esc(day_text(found['as_of']))}</div>",
+        f"<h4>{esc(named)}{badge(found['status'], found['text'])}</h4>",
+        f'<div class="pk-meta">Bunyinya pada {esc(day_text(found["as_of"]))}, '
+        f"{esc(validity_plain({**found, 'title': ''}))}</div>",
         legal(found["text"]),
     ]
     if found.get("warning"):
         parts.insert(0, notice(found["warning"]))
     if found["rulings_read"]:
-        parts.append("<h4>Putusan Mahkamah Konstitusi atas bunyi ini</h4>")
+        parts.append("<h4>Putusan Mahkamah Konstitusi tentang bunyi ini</h4>")
         parts.append(items(found["rulings_read"]))
     other = [note["text"] for note in found["notes"] if "/amar-" not in note["id"]]
     if other:
         parts.append("<h4>Catatan</h4>" + items(other))
+    parts.append(glossary_html(found["text"], *found["rulings_read"]))
     return '<div class="pk-article">' + "".join(parts) + "</div>"
 
 
@@ -226,17 +298,23 @@ def diff_html(old: str, new: str) -> str:
     marks = {"-": "<del>{}</del>", "+": "<ins>{}</ins>", None: "{}"}
     words = " ".join(marks[kind].format(esc(text)) for text, kind in diff_segments(old, new))
     return (
-        '<p class="pk-meta">Dicoret: dihapus dari versi lama. Digarisbawahi: ditambahkan di '
-        f'versi baru.</p><div class="pk-legal pk-diff">{words}</div>'
+        '<p class="pk-meta">Kata yang dicoret: ada di bunyi lama, hilang di bunyi baru. Kata '
+        "yang digarisbawahi: baru ditambahkan.</p>"
+        f'<div class="pk-legal pk-diff">{words}</div>'
     )
 
 
 def version_label(number: int, version: dict) -> str:
-    """'2. berlaku 2 November 2020 s.d. 29 Desember 2022 · UU 11/2020 · bersyarat'."""
-    parts = [f"{number}. {version['validity']}", version["published_in"]]
-    if version["status"] in STATUS_BADGES:
-        parts.append(STATUS_BADGES[version["status"]])
-    return " · ".join(parts)
+    """'2. berlaku 2 November 2020 s.d. 29 Desember 2022 · UU 11/2020 · bersyarat'. A deleted
+    or revoked version starts with that word instead of 'berlaku', which would read as in force:
+    '5. dicabut sejak 28 Oktober 2026 · UU 27/2026'."""
+    validity = version["validity"]
+    extra = []
+    if version["status"] == "repealed":
+        validity = re.sub(r"^berlaku", removal_word(version.get("text", "")), validity)
+    elif version["status"] in STATUS_BADGES:
+        extra.append(STATUS_BADGES[version["status"]])
+    return " · ".join([f"{number}. {validity}", version["published_in"], *extra])
 
 
 def history_html(found: dict | None, today: date | None = None) -> str:
@@ -279,7 +357,7 @@ def history_bar(versions: list[dict], today: date | None = None) -> str:
         f"<span>{esc(format_date(last))}</span></div>"
         '<div class="pk-legend"><span class="pk-key pk-in_force"></span>berlaku '
         '<span class="pk-key pk-conditional"></span>berlaku bersyarat '
-        '<span class="pk-key pk-repealed"></span>dihapus</div>'
+        '<span class="pk-key pk-repealed"></span>tidak berlaku (dihapus atau dicabut)</div>'
     )
 
 
@@ -287,12 +365,9 @@ def versions_html(found: dict | None) -> str:
     """Every version of the article in full, oldest first."""
     if found is None:
         return ""
-    parts = ["<h4>Semua versi</h4>"]
+    parts = ["<h4>Semua bunyi pasal ini, dari yang paling lama</h4>"]
     for number, version in enumerate(found["versions"], start=1):
-        parts.append(
-            f'<section class="pk-version"><h5>{esc(version_label(number, version))}</h5>'
-            f'<div class="pk-meta">{source_code(version["source_id"])}</div>'
-        )
+        parts.append(f'<section class="pk-version"><h5>{esc(version_label(number, version))}</h5>')
         if version["same_text_as_previous"]:
             parts.append(
                 '<div class="pk-meta">Bunyi sama dengan versi sebelumnya; yang berubah adalah '
@@ -325,14 +400,23 @@ def law_html(found: dict | None) -> str:
     parts = [f'<div class="pk-asof">{esc(summary)}.</div>']
     if found.get("warning"):
         parts.insert(0, notice(found["warning"]))
+    names = short_names()
     for article in articles:
-        parts.append(f"<h4>{esc(article['label'])}{badge(article['status'])}</h4>")
-        parts.append(
-            f'<div class="pk-meta">{esc(article["validity"])}; bunyi dari '
-            f'<code class="pk-id">{esc(article["source_id"])}</code></div>'
+        parts.append(f"<h4>{esc(article['label'])}{badge(article['status'], article['text'])}</h4>")
+        source_law = article["source_id"].split("/")[0]
+        changed_by = (
+            f"; bunyinya diubah oleh {names.get(source_law, source_law)}"
+            if article["amended"]
+            else ""
         )
+        parts.append(f'<div class="pk-meta">{esc(article["validity"])}{esc(changed_by)}</div>')
         parts.append(legal(article["text"]))
     return '<div class="pk-article">' + "".join(parts) + "</div>"
+
+
+def plain_component(component: str) -> str:
+    """'UPH: cuti tahunan yang belum diambil' → 'Uang penggantian hak: cuti tahunan …'."""
+    return re.sub(r"^UPH: ", "Uang penggantian hak: ", component)
 
 
 def calculation_html(result: dict, wage: int | None) -> str:
@@ -341,10 +425,13 @@ def calculation_html(result: dict, wage: int | None) -> str:
     if result["unsupported"]:
         return notice(result["unsupported"])
     titles = {source["source_id"]: source["title"] for source in result["sources"]}
+    # data-label: on a phone each row is shown as a short list, each value under its heading.
     rows = "".join(
-        f"<tr><td>{esc(line['component'])}</td><td>{esc(line['formula'])}</td>"
-        f'<td class="pk-amount">{esc(rupiah(line["amount"]))}</td>'
-        f"<td>{esc('; '.join(titles.get(b, b).split(' (')[0] for b in line['basis']))}</td></tr>"
+        f'<tr><td class="pk-what">{esc(plain_component(line["component"]))}</td>'
+        f'<td data-label="Cara menghitung">{esc(line["formula"])}</td>'
+        f'<td class="pk-amount" data-label="Jumlah">{esc(rupiah(line["amount"]))}</td>'
+        f'<td data-label="Dasar hukum">'
+        f"{esc('; '.join(titles.get(b, b).split(' (')[0] for b in line['basis']))}</td></tr>"
         for line in result["lines"]
     )
     least = "paling sedikit " if result["minimum"] else ""
@@ -367,18 +454,22 @@ def calculation_html(result: dict, wage: int | None) -> str:
         f"{esc(result['service'])} dan upah sebulan {esc(rupiah(wage))}.</p>"
     )
     if result["reason"]:
-        parts.append(f'<div class="pk-meta">Alasan PHK: {esc(result["reason"])}</div>')
+        reason = re.sub(r" \([a-z0-9/-]+\)$", "", result["reason"])  # the article ID, for checking
+        parts.append(f'<div class="pk-meta">Alasan PHK: {esc(reason)}</div>')
     if rows:
+        # In its own box: a wide table must not widen the whole page (see .pk-table-wrap).
         parts.append(
-            '<table class="pk-table"><thead><tr><th>Komponen</th><th>Rumus</th>'
-            '<th class="pk-amount">Jumlah</th>'
-            f"<th>Dasar hukum</th></tr></thead><tbody>{rows}</tbody></table>"
+            '<div class="pk-table-wrap"><table class="pk-table"><thead><tr><th>Yang diterima</th>'
+            '<th>Cara menghitung</th><th class="pk-amount">Jumlah</th>'
+            f"<th>Dasar hukum</th></tr></thead><tbody>{rows}</tbody></table></div>"
         )
     if result["other_reasons_same_article"]:
         parts.append("<h4>Alasan lain dalam pasal yang sama</h4>")
         parts.append(items(result["other_reasons_same_article"]))
     if result["notes"]:
         parts.append("<h4>Catatan</h4>" + items(result["notes"]))
+    components = [plain_component(line["component"]) for line in result["lines"]]
+    parts.append(glossary_html(*components, *result["notes"]))
     parts.append(
         '<footer class="pk-small"><p>Dihitung oleh program dari aturan yang berlaku pada '
         f"{esc(day_text(result['as_of']))}, bukan oleh AI. Periksa juga perjanjian kerja, "

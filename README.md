@@ -18,7 +18,8 @@ Indonesian labor law has changed several times since 2020: UU 13/2003, then the 
 | Conversation | Follow-up questions ("kalau tahun 2022?") are understood from the conversation; the screen shows how a follow-up was read |
 | Sources in their own words | Every answer quotes the article text it rests on; old wordings and later law are listed separately |
 | Article history | The timeline of one article: each version, its dates and status, and the words that changed |
-| Law on a date | A whole law as it read on any date (Konsolidasi) |
+| Law on a date | A whole law as it read on any date |
+| Plain words | Written for people with no legal background: sources named in full, legal terms explained under each answer, technical details folded away |
 | Severance calculator | Pesangon and PKWT compensation under the rules of the dismissal date, each line with its legal basis. Computed by code, not by AI |
 | Refusals | Questions outside labor law (tax, family law) and requests to act as a lawyer are refused with a referral |
 | Privacy | Names, NIK, NPWP, phone numbers and e-mail addresses are removed from a question before anything else sees it |
@@ -77,12 +78,14 @@ Each answer says which model wrote it. With Gemini, the question (personal data 
 
 ## Screens
 
-| Screen | What it shows |
+The screens are in Bahasa Indonesia, written for workers and employers rather than lawyers. The four tab names are short so that they fit on a phone.
+
+| Tab | What it shows |
 |---|---|
-| Tanya | The conversation: question, date, answer, sources, earlier wordings, later law, and the article history folded under the answer |
-| Riwayat Pasal | One article's versions as a coloured timeline (in force, conditional, deleted), and the word-level changes between two versions |
-| Konsolidasi | A law as it read on a chosen date, article by article |
-| Kalkulator Pesangon | Severance at dismissal and compensation at the end of a fixed-term contract |
+| Tanya | The conversation: question, date ("Kapan kejadiannya?"), answer, the law it rests on named in full, rules that changed after the date, and an "Arti istilah" box explaining the legal words used. Folded under the answer: the article's history, earlier wordings, notes, and the details for checking (confidence, model, source IDs) |
+| Perubahan | One article's versions as a coloured timeline (in force, conditional, deleted or revoked), and the words that changed between an old and a new wording |
+| Aturan | A law as it read on a chosen date, article by article, or only the articles asked for |
+| Pesangon | Severance at dismissal and compensation at the end of a fixed-term contract (PKWT), with the total first and a plain explanation of each component. On a phone each line is shown as a short list instead of a table |
 
 An HTTP API runs beside the screens; `/docs` describes it.
 
@@ -110,7 +113,7 @@ pasalkini/
 │   ├── privacy/       removing personal data; the 30-day question log
 │   ├── service.py     what the app does, shared by the API and the screens
 │   ├── api/           the HTTP API (FastAPI)
-│   ├── ui/            the four screens (Gradio) and how answers are laid out
+│   ├── ui/            the four screens (Gradio), how answers are laid out, the glossary
 │   ├── evals/         the evaluation: runs, metrics, the automatic judge, the CI check
 │   ├── cache.py       answer cache tied to the corpus, the model and the code
 │   ├── env.py         settings from .env

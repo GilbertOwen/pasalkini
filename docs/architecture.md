@@ -56,7 +56,7 @@ question (+ date) ─► date: read from the question, else the date picker, els
 ## The app
 
 ```
-browser ─► /ui  (ui/app.py, Gradio: Tanya, Riwayat Pasal, Konsolidasi, Kalkulator) ─┐
+browser ─► /ui  (ui/app.py, Gradio: Tanya, Perubahan, Aturan, Pesangon) ───────────┐
 client  ─► API  (api/main.py, FastAPI: /ask as server-sent events, /provisions,      ├─► service.py
                  /laws, /calc, /health) ───────────────────────────────────────────┘
 

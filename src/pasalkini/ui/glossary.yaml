@@ -1,0 +1,158 @@
+# Plain explanations of the legal words an answer may contain, for people with no legal
+# background. Shown under an answer when the word appears in it. These are explanations, not
+# legal text: where the law defines the word, `basis` names the article the wording follows.
+# `match`: regular expressions; abbreviations are matched in capitals only.
+# `kind: structure`: words about how laws are built (pasal, ayat, UU); listed after the words
+# about the reader's situation.
+
+terms:
+  - term: PKWT
+    match: ['\bPKWT\b', '[Pp]erjanjian [Kk]erja [Ww]aktu [Tt]ertentu', '[Kk]aryawan kontrak']
+    plain: >-
+      Perjanjian kerja waktu tertentu: kontrak kerja untuk jangka waktu tertentu atau untuk
+      pekerjaan tertentu yang akan selesai. Sehari-hari disebut karyawan kontrak.
+    basis: UU 27/2026 Pasal 82 dan Pasal 87
+
+  - term: PKWTT
+    match: ['\bPKWTT\b', '[Pp]erjanjian [Kk]erja [Ww]aktu [Tt]idak [Tt]ertentu', '[Kk]aryawan tetap']
+    plain: >-
+      Perjanjian kerja waktu tidak tertentu: hubungan kerja tanpa batas waktu. Sehari-hari
+      disebut karyawan tetap.
+
+  - term: PHK
+    match: ['\bPHK\b', '[Pp]emutusan [Hh]ubungan [Kk]erja']
+    plain: >-
+      Pemutusan Hubungan Kerja: berakhirnya hubungan kerja karena alasan tertentu, sehingga hak
+      dan kewajiban pekerja dan pemberi kerja berakhir.
+    basis: UU 27/2026 Pasal 1 angka 29
+
+  - term: Uang pesangon
+    match: ['[Pp]esangon']
+    plain: >-
+      Uang yang wajib dibayar pemberi kerja saat PHK. Besarnya mengikuti lama bekerja (masa
+      kerja), lalu dikalikan menurut alasan PHK.
+    basis: UU 27/2026 Pasal 232
+
+  - term: Uang penghargaan masa kerja (UPMK)
+    match: ['\bUPMK\b', '[Pp]enghargaan masa kerja']
+    plain: >-
+      Uang tambahan saat PHK bagi pekerja yang sudah bekerja 3 tahun atau lebih; makin lama
+      bekerja, makin besar.
+    basis: UU 27/2026 Pasal 232 ayat (3)
+
+  - term: Uang penggantian hak (UPH)
+    match: ['\bUPH\b', '[Pp]enggantian hak']
+    plain: >-
+      Penggantian hak yang belum diterima saat hubungan kerja berakhir, misalnya cuti tahunan
+      yang belum diambil dan ongkos pulang ke tempat diterima bekerja.
+    basis: UU 27/2026 Pasal 232 ayat (4)
+
+  - term: Uang pisah
+    match: ['[Uu]ang pisah']
+    plain: >-
+      Uang untuk alasan PHK tertentu (misalnya mengundurkan diri) yang besarnya diatur dalam
+      perjanjian kerja, peraturan perusahaan atau perjanjian kerja bersama. Jika perusahaan tidak
+      mengaturnya, dapat ditetapkan paling sedikit 1 bulan upah.
+    basis: UU 27/2026 Pasal 233
+
+  - term: Uang kompensasi
+    match: ['[Uu]ang kompensasi']
+    plain: >-
+      Uang yang wajib diberikan pemberi kerja saat kontrak kerja (PKWT) berakhir, sesuai lama
+      bekerja.
+    basis: UU 27/2026 Pasal 88
+
+  - term: Upah
+    match: ['\b[Uu]pah\b']
+    plain: >-
+      Imbalan dalam bentuk uang dari pemberi kerja kepada pekerja, termasuk tunjangan. Untuk
+      menghitung pesangon dipakai upah pokok ditambah tunjangan tetap.
+    basis: UU 27/2026 Pasal 1 angka 36 dan Pasal 234
+
+  - term: Lembur
+    match: ['[Ll]embur']
+    plain: >-
+      Bekerja melebihi waktu kerja biasa. Harus disetujui pekerja, diperintahkan secara tertulis,
+      dan dibayar sebagai upah lembur.
+    basis: UU 27/2026 Pasal 116
+
+  - term: Perjanjian kerja bersama (PKB)
+    match: ['\bPKB\b', '[Pp]erjanjian [Kk]erja [Bb]ersama']
+    plain: >-
+      Perjanjian hasil perundingan antara serikat pekerja dan pemberi kerja tentang syarat
+      kerja, hak dan kewajiban kedua pihak.
+    basis: UU 27/2026 Pasal 1 angka 25
+
+  - term: Peraturan perusahaan
+    match: ['[Pp]eraturan [Pp]erusahaan']
+    plain: >-
+      Aturan tertulis yang dibuat pengusaha tentang syarat kerja, tata tertib, serta hak dan
+      kewajiban pengusaha dan pekerja.
+    basis: UU 27/2026 Pasal 1 angka 24
+
+  - term: Pasal
+    kind: structure
+    match: ['\bPasal\b']
+    plain: Satu aturan bernomor di dalam undang-undang atau peraturan.
+
+  - term: Ayat
+    kind: structure
+    match: ['\bayat\b', '\bAyat\b']
+    plain: Bagian bernomor di dalam sebuah pasal, ditulis (1), (2), dan seterusnya.
+
+  - term: UU
+    kind: structure
+    match: ['\bUU\b', 'Undang-Undang Nomor']
+    plain: Undang-Undang, aturan yang dibuat DPR bersama Presiden.
+
+  - term: PP
+    kind: structure
+    match: ['\bPP\b', 'Peraturan Pemerintah Nomor']
+    plain: >-
+      Peraturan Pemerintah, aturan yang dibuat Presiden untuk menjalankan undang-undang. Ia tidak
+      boleh bertentangan dengan undang-undang.
+
+  - term: Perppu
+    kind: structure
+    match: ['\bPerppu\b', 'Peraturan Pemerintah Pengganti Undang-Undang']
+    plain: >-
+      Peraturan Pemerintah Pengganti Undang-Undang: aturan setingkat undang-undang yang dibuat
+      Presiden dalam keadaan mendesak, lalu disetujui atau ditolak DPR.
+
+  - term: Putusan MK
+    kind: structure
+    match: ['\bMK\b', 'Mahkamah Konstitusi']
+    plain: >-
+      Putusan Mahkamah Konstitusi. Mahkamah dapat menyatakan bunyi pasal undang-undang tidak
+      berlaku, atau hanya berlaku dengan arti tertentu.
+
+  - term: Berlaku bersyarat
+    match: ['[Bb]ersyarat']
+    plain: >-
+      Aturannya masih berlaku, tetapi harus dibaca dengan syarat tertentu: misalnya menurut
+      putusan MK, atau hanya sepanjang tidak bertentangan dengan undang-undang yang lebih baru.
+
+  - term: Dicabut
+    match: ['\bdicabut\b']
+    plain: Seluruh undang-undangnya tidak berlaku lagi karena diganti undang-undang lain.
+
+  - term: Dihapus
+    match: ['\bdihapus\b']
+    plain: Pasal itu ditiadakan oleh peraturan yang mengubahnya.
+
+  - term: Tidak berlaku lagi
+    match: ['tidak berlaku lagi karena bertentangan']
+    plain: >-
+      Pasal dalam peraturan pelaksana tidak dipakai lagi karena bertentangan dengan
+      undang-undang yang lebih baru.
+    basis: UU 27/2026 Pasal 310
+
+  - term: Dinas ketenagakerjaan
+    match: ['[Dd]inas [Kk]etenagakerjaan', '\bDisnaker\b']
+    plain: >-
+      Kantor pemerintah daerah yang mengurus ketenagakerjaan, tempat melapor atau meminta
+      mediasi bila ada perselisihan dengan pemberi kerja.
+
+  - term: LBH
+    match: ['\bLBH\b', 'Lembaga Bantuan Hukum']
+    plain: Lembaga Bantuan Hukum, yang memberi bantuan hukum, termasuk bagi orang yang tidak mampu.
